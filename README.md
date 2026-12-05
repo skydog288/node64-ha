@@ -133,7 +133,7 @@ Schlüssel und Platzhalter vollständig sind.
 
 ## Icon und Logo
 
-**Logo: Dennis, ipv64.net** – mit Erlaubnis verwendet; nicht Teil der MIT-Lizenz.
+**Logo: Dennis, ipv64.net** – nicht Teil der MIT-Lizenz.
 
 Liegen in `custom_components/node64/brand/` (ab Home Assistant 2026.x liest HA sie direkt von dort):
 `icon.png` (256 px, quadratisch, der „64“-Kasten), `logo.png` für das helle und `dark_logo.png` für das dunkle
