@@ -57,5 +57,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Icon/Logo liegen in custom_components/node64/brand/ statt im home-assistant/brands-Repo
-          ignore: brands
