@@ -1,0 +1,193 @@
+"""Aufräumen: Altlasten aus 0.1.0 und Einträge, die es auf der Node nicht mehr gibt.
+
+Zwei Wege, beide vorsichtig:
+
+* ``remove_legacy_entries`` (einmalig, Migration 1.2 -> 1.3): entfernt Entitäten,
+  deren uid zu keinem Muster der festen Liste passt. Entscheidet nur über die
+  *Form* der uid, nicht über aktuelle Daten – ein Aussetzer der Node kann hier
+  nichts löschen.
+* ``StaleEntryCleaner`` (laufend): entfernt Entitäten gelöschter Checks, Hosts,
+  Zertifikate, Proxy-Hosts und Module – erst wenn der Eintrag in
+  ``MISSES_BEFORE_REMOVAL`` frischen Abrufen hintereinander fehlt, und nie, wenn
+  die Node eine leere Liste oder einen Fehler liefert.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+import logging
+from typing import TYPE_CHECKING
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+from .const import DOMAIN
+from .descriptions import BINARY_SENSORS, HOST_VALUES, SENSORS
+from .helpers import as_list, ident
+
+if TYPE_CHECKING:
+    from .coordinator import Node64Coordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+MISSES_BEFORE_REMOVAL = 3
+
+# Feste uids außerhalb von descriptions.py
+FIXED_UIDS = {
+    "version",
+    "reachable",
+    "refresh",
+    "checks_total",
+    "checks_down",
+    "checks_up",
+    "any_check_down",
+    "monitor_problems",
+    "monitor_any_problem",
+    "monitor_hosts",
+    "proxy_hosts",
+    "honeypot_events_24h",
+    "honeypot_exploits_24h",
+}
+
+
+@dataclass(frozen=True)
+class Family:
+    """Einträge, die je Objekt einer Liste der Node entstehen."""
+
+    prefix: str
+    dataset: str  # Coordinator-Schlüssel
+    list_key: str
+    suffixes: tuple[str, ...]  # "" = uid ohne Endung (prefix + id)
+
+
+FAMILIES = (
+    Family("check_", "checks", "checks", ("", "_latency", "_run")),
+    Family("host_", "monitor_hosts", "hosts", tuple(f"_{s}" for s in ("state", "problem", "disk", *HOST_VALUES))),
+    Family("cert_", "certs", "certs", ("_days", "_expires", "_expiring", "_renew")),
+    Family("proxy_", "cdn64_hosts", "hosts", ("",)),
+    Family("module_", "modules", "modules", ("_running", "_problem", "_switch")),
+)
+
+
+def static_uids() -> set[str]:
+    return FIXED_UIDS | {d.uid for d in (*SENSORS, *BINARY_SENSORS)}
+
+
+def parse_dynamic(uid: str) -> tuple[Family, str] | None:
+    """(Familie, Objekt-id) für eine uid wie ``host_<uid>_cpu``; sonst None."""
+    if uid in FIXED_UIDS:
+        return None
+    for fam in FAMILIES:
+        if not uid.startswith(fam.prefix):
+            continue
+        rest = uid.removeprefix(fam.prefix)
+        # Längste Endung zuerst ("_problem" vor "" usw.)
+        for suffix in sorted(fam.suffixes, key=len, reverse=True):
+            if suffix and rest.endswith(suffix) and len(rest) > len(suffix):
+                return fam, rest.removesuffix(suffix)
+            if not suffix and rest:
+                return fam, rest
+    return None
+
+
+def is_current_uid(uid: str, static: set[str] | None = None) -> bool:
+    return uid in (static if static is not None else static_uids()) or parse_dynamic(uid) is not None
+
+
+def _remove_empty_devices(hass: HomeAssistant, entry: ConfigEntry, only: Callable[[str], bool]) -> int:
+    """Geräte ohne Entitäten von diesem Config-Entry lösen (Hauptgerät nie)."""
+    ent_reg = er.async_get(hass)
+    dev_reg = dr.async_get(hass)
+    removed = 0
+    for dev in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        idents = {i for d, i in dev.identifiers if d == DOMAIN}
+        if entry.entry_id in idents or not any(only(i) for i in idents):
+            continue
+        if er.async_entries_for_device(ent_reg, dev.id, include_disabled_entities=True):
+            continue
+        dev_reg.async_update_device(dev.id, remove_config_entry_id=entry.entry_id)
+        removed += 1
+    return removed
+
+
+@callback
+def remove_legacy_entries(hass: HomeAssistant, entry: ConfigEntry) -> tuple[int, int]:
+    """Entitäten ohne Platz in der festen Liste entfernen; danach leere Geräte."""
+    ent_reg = er.async_get(hass)
+    prefix = f"{entry.entry_id}_"
+    static = static_uids()
+    removed = 0
+    for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        uid = ent.unique_id.removeprefix(prefix)
+        if ent.platform == DOMAIN and not is_current_uid(uid, static):
+            ent_reg.async_remove(ent.entity_id)
+            removed += 1
+    devices = _remove_empty_devices(hass, entry, lambda _ident: True)
+    return removed, devices
+
+
+class StaleEntryCleaner:
+    """Entfernt Entitäten von Objekten, die die Node nicht mehr liefert."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: Node64Coordinator) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.coordinator = coordinator
+        self._misses: dict[str, int] = {}
+
+    def _current_ids(self, fam: Family) -> set[str] | None:
+        """ids der Objekte im aktuellen Abruf; None = Daten nicht frisch oder leer."""
+        c = self.coordinator
+        data = (c.data or {}).get(fam.dataset)
+        if data is None or fam.dataset in c.errors:
+            return None
+        ids = {i for i in (ident(x) for x in as_list(data, fam.list_key)) if i}
+        return ids or None
+
+    @callback
+    def async_check(self) -> None:
+        if not self.coordinator.last_update_success:
+            return
+        current = {fam.prefix: self._current_ids(fam) for fam in FAMILIES}
+        ent_reg = er.async_get(self.hass)
+        prefix = f"{self.entry.entry_id}_"
+        removed = 0
+        seen: set[str] = set()
+        for ent in er.async_entries_for_config_entry(ent_reg, self.entry.entry_id):
+            parsed = parse_dynamic(ent.unique_id.removeprefix(prefix))
+            if parsed is None:
+                continue
+            fam, obj_id = parsed
+            ids = current[fam.prefix]
+            if ids is None:
+                continue  # keine verlässlichen Daten für diese Familie
+            if obj_id in ids:
+                continue
+            seen.add(ent.unique_id)
+            misses = self._misses.get(ent.unique_id, 0) + 1
+            if misses < MISSES_BEFORE_REMOVAL:
+                self._misses[ent.unique_id] = misses
+                continue
+            _LOGGER.info("Node64: %s gibt es auf der Node nicht mehr, wird entfernt", ent.entity_id)
+            ent_reg.async_remove(ent.entity_id)
+            self.coordinator.known_uids.discard(ent.unique_id)
+            removed += 1
+        # Zähler nur für weiterhin fehlende Einträge behalten
+        self._misses = {k: v for k, v in self._misses.items() if k in seen}
+        if removed:
+            eid = self.entry.entry_id
+            _remove_empty_devices(
+                self.hass, self.entry, lambda i: i.startswith(f"{eid}_monitor64_")
+            )
+
+
+def host_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, device: dr.DeviceEntry) -> bool:
+    """True, wenn das Gerät ein Monitor64-Host ist, den die Node nicht mehr liefert."""
+    host_prefix = f"{entry.entry_id}_monitor64_"
+    host_ids = {i.removeprefix(host_prefix) for d, i in device.identifiers if d == DOMAIN and i.startswith(host_prefix)}
+    if not host_ids:
+        return False
+    current = {ident(h) for h in as_list((coordinator.data or {}).get("monitor_hosts"), "hosts")}
+    return not (host_ids & current)

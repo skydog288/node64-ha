@@ -1,0 +1,218 @@
+"""Hilfsfunktionen: tolerantes Auslesen der Node64-Antworten."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+import math
+import re
+from typing import Any
+
+from homeassistant.util import dt as dt_util
+
+SENSITIVE = ("token", "secret", "password", "passwort", "hash", "cookie", "private", "api_key", "apikey")
+
+OK_WORDS = {"up", "ok", "healthy", "online", "running", "passing", "pass", "good",
+            "success", "true", "active", "green", "operational", "available"}
+BAD_WORDS = {"down", "fail", "failed", "failing", "critical", "error", "offline",
+             "bad", "false", "red", "problem", "alarm", "unhealthy", "crit",
+             "warn", "warning", "degraded", "partial", "unreachable"}
+
+
+def is_sensitive(name: str) -> bool:
+    n = name.lower()
+    return any(s in n for s in SENSITIVE)
+
+
+def first(d: Any, *keys: str, default: Any = None) -> Any:
+    if isinstance(d, dict):
+        for k in keys:
+            if k in d and d[k] is not None:
+                return d[k]
+    return default
+
+
+def as_list(data: Any, *keys: str) -> list[dict]:
+    """Liste von Objekten aus einer Antwort holen (Liste, {"items": [...]}, {id: {...}})."""
+    if isinstance(data, list):
+        return [x for x in data if isinstance(x, dict)]
+    if isinstance(data, dict):
+        for k in (*keys, "items", "data", "results", "list"):
+            v = data.get(k)
+            if isinstance(v, list):
+                return [x for x in v if isinstance(x, dict)]
+        vals = list(data.values())
+        if vals and all(isinstance(v, dict) for v in vals):
+            return [{"_key": k, **v} for k, v in data.items()]
+    return []
+
+
+def ident(item: dict) -> str | None:
+    # "uid" nach "id": Zertifikate behalten ihre id, Monitor64-Hosts (ohne id) werden über die uid erkannt
+    v = first(item, "token", "id", "uid", "_key", "slug", "name", "hostname", "host", "domain")
+    return None if v is None else str(v)
+
+
+def label(item: dict) -> str:
+    v = first(item, "name", "title", "label", "hostname", "host", "domain", "domains", "names", "id", "token", "_key")
+    if isinstance(v, list):
+        v = v[0] if v else None
+    return str(v) if v is not None else "?"
+
+
+def find(data: dict | None, dataset: str, key: str, *list_keys: str) -> dict | None:
+    if not data:
+        return None
+    for item in as_list(data.get(dataset), *list_keys):
+        if ident(item) == key:
+            return item
+    return None
+
+
+# Unterobjekte, in denen Node64 den Zustand verschachtelt liefert
+# (Healthchecks: {"state": {"state": "up"}}, PROXY64-Hosts: {"reach": {"state": "up"}})
+NESTED_STATE_KEYS = ("state", "reach")
+
+
+def _with_nested_state(item: dict) -> dict:
+    """Verschachtelten Zustand nach oben holen; Werte der obersten Ebene gewinnen nicht."""
+    for k in NESTED_STATE_KEYS:
+        v = item.get(k)
+        if isinstance(v, dict):
+            return {**{kk: vv for kk, vv in item.items() if kk != k}, **v}
+    return item
+
+
+def state_ok(item: dict) -> bool | None:
+    """True = gesund, False = Problem, None = unbekannt (auch: pausiert)."""
+    item = _with_nested_state(item)
+    if item.get("paused") is True:
+        return None
+    for k in ("up", "ok", "healthy", "online", "is_up", "reachable", "alive"):
+        v = item.get(k)
+        if isinstance(v, bool):
+            return v
+    for k in ("status", "state", "health", "result", "last_status", "current_state"):
+        v = item.get(k)
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            s = v.strip().lower()
+            if s in OK_WORDS:
+                return True
+            if s in BAD_WORDS:
+                return False
+    return None
+
+
+def state_text(item: dict) -> str | None:
+    item = _with_nested_state(item)
+    for k in ("status", "state", "health", "result", "last_status", "current_state"):
+        v = item.get(k)
+        if isinstance(v, str):
+            return v
+        if isinstance(v, bool):
+            return "up" if v else "down"
+    return None
+
+
+def flatten(d: Any, prefix: str = "", depth: int = 2) -> dict[str, Any]:
+    """Skalare Werte (Zahl, Bool, kurzer Text) aus verschachteltem Dict, Schlüssel mit Punkt."""
+    out: dict[str, Any] = {}
+    if not isinstance(d, dict):
+        return out
+    for k, v in d.items():
+        k = str(k)
+        if is_sensitive(k):
+            continue
+        key = f"{prefix}{k}"
+        is_number = isinstance(v, (int, float)) and math.isfinite(v)
+        is_short_text = isinstance(v, str) and 0 < len(v) <= 60
+        if isinstance(v, bool) or is_number or is_short_text:
+            out[key] = v
+        elif isinstance(v, dict) and depth > 1:
+            out.update(flatten(v, f"{key}.", depth - 1))
+    return out
+
+
+def get_path(d: Any, path: str) -> Any:
+    cur = d
+    for part in path.split("."):
+        if isinstance(cur, dict):
+            cur = cur.get(part)
+        else:
+            return None
+    return cur
+
+
+def humanize(path: str) -> str:
+    s = path.replace(".", " ").replace("_", " ").strip()
+    return s[:1].upper() + s[1:]
+
+
+def parse_dt(v: Any) -> datetime | None:
+    if isinstance(v, (int, float)):
+        ts = v / 1000 if v > 1e11 else v
+        try:
+            return datetime.fromtimestamp(ts, tz=UTC)
+        except (OverflowError, OSError, ValueError):
+            return None
+    if isinstance(v, str):
+        dt = dt_util.parse_datetime(v)
+        if dt is None:
+            try:
+                return parse_dt(float(v))
+            except ValueError:
+                return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        return dt
+    return None
+
+
+def unix_dt(v: Any) -> datetime | None:
+    """Unix-Zeit (Prometheus) als datetime; 0 oder negativ = noch nie."""
+    if not isinstance(v, (int, float)) or v <= 0:
+        return None
+    return parse_dt(v)
+
+
+EXPIRY_KEYS = ("not_after", "expires", "expires_at", "expiry", "valid_until", "notAfter", "expire")
+
+
+def days_left(item: dict) -> float | None:
+    dt = parse_dt(first(item, *EXPIRY_KEYS))
+    if dt is None:
+        return None
+    return round((dt - dt_util.utcnow()).total_seconds() / 86400, 1)
+
+
+_SAMPLE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{(.*)\})?\s+(\S+)(?:\s+-?\d+)?$")
+_LABEL = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
+
+
+def parse_prometheus(text: str) -> list[dict]:
+    helps: dict[str, str] = {}
+    samples: list[dict] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("# HELP "):
+            parts = line[7:].split(" ", 1)
+            helps[parts[0]] = parts[1] if len(parts) > 1 else ""
+            continue
+        if line.startswith("#"):
+            continue
+        m = _SAMPLE.match(line)
+        if not m:
+            continue
+        name, labels, val = m.groups()
+        try:
+            value = float(val)
+        except ValueError:
+            continue
+        if not math.isfinite(value):
+            continue
+        lab = dict(_LABEL.findall(labels or ""))
+        key = name + "|" + ",".join(f"{k}={v}" for k, v in sorted(lab.items()))
+        samples.append({"key": key, "name": name, "labels": lab, "value": value, "help": helps.get(name, "")})
+    return samples

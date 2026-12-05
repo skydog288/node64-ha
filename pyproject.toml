@@ -1,0 +1,23 @@
+[project]
+name = "node64-ha"
+version = "0.5.0"
+description = "Home-Assistant-Integration für Node64 (ipv64.net Homelab-Container)"
+requires-python = ">=3.14"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+force-sort-within-sections = true
+combine-as-imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

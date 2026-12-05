@@ -1,0 +1,363 @@
+{
+  "/api/status": {
+    "link": {
+      "account_id": "12345",
+      "checks_limit": 1024,
+      "checks_today": 0,
+      "connected": true,
+      "connected_at": "2026-12-05T13:48:57Z",
+      "hub": "https://hub.example.net (nbg)",
+      "last_error": "",
+      "linked": true,
+      "location": "Testlab",
+      "node_name": "TESTNODE",
+      "online_limit": 3,
+      "outbox": 0,
+      "pending_code": "",
+      "plan": "Standard",
+      "remote_mgmt": "full",
+      "requesting": false
+    },
+    "modules": [
+      {
+        "available": true,
+        "enabled": true,
+        "name": "healthchecks",
+        "running": true,
+        "version": "3.4.0"
+      },
+      {
+        "available": true,
+        "enabled": true,
+        "name": "dns64",
+        "running": true,
+        "version": "1.46.0"
+      }
+    ],
+    "node": {
+      "database_bytes": 118566912,
+      "id": "NodeIdForTests000000000000000000",
+      "location": "Testlab",
+      "log_level": "info",
+      "name": "TESTNODE",
+      "started_at": "2026-12-04T08:43:58.449606657Z",
+      "timezone": "Europe/Berlin",
+      "uptime_seconds": 105402,
+      "version": "1.7.16"
+    }
+  },
+  "/api/modules": [
+    {
+      "available": true,
+      "enabled": true,
+      "last_error": "",
+      "name": "healthchecks",
+      "running": true,
+      "version": "3.4.0",
+      "path": "/healthchecks"
+    },
+    {
+      "available": true,
+      "enabled": true,
+      "last_error": "",
+      "name": "dns64",
+      "running": true,
+      "version": "1.46.0",
+      "path": "/dns64"
+    },
+    {
+      "available": true,
+      "enabled": false,
+      "last_error": "boom",
+      "name": "honeypot",
+      "running": false,
+      "version": "0.23.2",
+      "path": "/honeypot"
+    }
+  ],
+  "/api/version": {
+    "hostname": "abcdef123456",
+    "started_at": "2026-12-04T08:43:58.449606657Z",
+    "version": "1.7.16"
+  },
+  "/api/checks": [
+    {
+      "token": "tok-web",
+      "name": "Webserver",
+      "type": "http",
+      "target": "http://192.0.2.10:8080/",
+      "interval_seconds": 60,
+      "tags": [
+        "cdn64"
+      ],
+      "group": "",
+      "paused": false,
+      "state": {
+        "state": "up",
+        "last_status": "up",
+        "last_latency_ms": 3.9,
+        "last_message": "HTTP 200"
+      }
+    },
+    {
+      "token": "tok-nas",
+      "name": "NAS",
+      "type": "icmp",
+      "target": "192.0.2.20",
+      "interval_seconds": 60,
+      "tags": [],
+      "group": "Homelab",
+      "paused": false,
+      "state": {
+        "state": "down",
+        "last_status": "down",
+        "last_latency_ms": 0,
+        "last_message": "0/3 replies"
+      }
+    }
+  ],
+  "/api/monitor64/overview": {
+    "counts": {
+      "crit": 0,
+      "ok": 233,
+      "unknown": 1,
+      "warn": 4
+    },
+    "unreachable": 0,
+    "services": 238,
+    "open_unacked": 2,
+    "running": true
+  },
+  "/api/monitor64/hosts": [
+    {
+      "uid": "uid-gw-snmp",
+      "name": "Gateway",
+      "address": "192.0.2.1",
+      "kind": "snmp",
+      "state": "ok",
+      "problems": 0,
+      "services": 14,
+      "cpu": 33.35,
+      "ram": 63.65
+    },
+    {
+      "uid": "uid-gw-unifi",
+      "name": "Gateway",
+      "address": "192.0.2.1",
+      "kind": "unifi",
+      "state": "warn",
+      "problems": 2,
+      "services": 30
+    },
+    {
+      "uid": "uid-srv",
+      "name": "Server",
+      "address": "192.0.2.3",
+      "kind": "pve",
+      "state": "ok",
+      "problems": 0,
+      "services": 25,
+      "cpu": 0.86,
+      "ram": 18.81,
+      "meters": [
+        {
+          "label": "cpu",
+          "value": 0.86
+        },
+        {
+          "label": "disk",
+          "value": 18.86
+        }
+      ]
+    }
+  ],
+  "/api/monitor64/problems": {
+    "problems": [
+      {
+        "uid": "p1",
+        "host_uid": "uid-gw-unifi",
+        "host": "Gateway",
+        "name": "Switch",
+        "state": "warn"
+      },
+      {
+        "uid": "p2",
+        "host_uid": "uid-gw-unifi",
+        "host": "Gateway",
+        "name": "Switch",
+        "state": "warn"
+      }
+    ],
+    "counts": {
+      "open": 2,
+      "closed": 10
+    }
+  },
+  "/api/dns64/status": {
+    "blocking": {
+      "paused": false,
+      "until_resumed": false
+    },
+    "listen": ":53",
+    "retentionDays": 7,
+    "router": "192.0.2.15:53",
+    "version": "1.46.0"
+  },
+  "/api/dns64/summary": {
+    "blocklistSize": 1227393,
+    "cache": {
+      "entries": 3003,
+      "max": 20000,
+      "hits": 42174,
+      "misses": 7546
+    },
+    "summary": {
+      "total": 88767,
+      "blocked": 19433,
+      "clients": 33,
+      "avgUpstreamMs": 7.69
+    },
+    "uptimeSeconds": 105403,
+    "version": "1.46.0"
+  },
+  "/api/dyndns/status": {
+    "interval_minutes": 5,
+    "ipv4": {
+      "error": "",
+      "ip": "198.51.100.7",
+      "no_route": false,
+      "source": "ipv4.example.net"
+    },
+    "ipv6": {
+      "error": "no route",
+      "ip": null,
+      "no_route": true,
+      "source": ""
+    },
+    "limit": {
+      "known": true,
+      "limit": 64,
+      "own_24h": 0,
+      "used": 0
+    }
+  },
+  "/api/certs": [
+    {
+      "id": 5,
+      "names": [
+        "*.example.org",
+        "example.org"
+      ],
+      "source": "upload",
+      "auto_renew": false,
+      "status": "valid",
+      "issuer": "Test CA",
+      "not_before": "2026-10-22T17:43:20Z",
+      "not_after": "2027-01-20T17:43:19Z"
+    },
+    {
+      "id": 1,
+      "names": [
+        "node.local"
+      ],
+      "source": "ca",
+      "auto_renew": true,
+      "status": "valid",
+      "issuer": "Node64 CA",
+      "not_before": "2026-11-11T09:42:36Z",
+      "not_after": "2029-01-19T10:42:36Z"
+    }
+  ],
+  "/api/cdn64/hosts": [
+    {
+      "id": 2,
+      "kind": "proxy",
+      "names": [
+        "app.example.org"
+      ],
+      "enabled": true,
+      "reach": {
+        "state": "up",
+        "ms": 5
+      },
+      "stats": {
+        "requests": 729,
+        "errors": 0,
+        "blocked": 571
+      }
+    }
+  ],
+  "/api/cdn64/stats": {
+    "decoy_active": true,
+    "dropped": 0,
+    "hours": 24
+  },
+  "/api/honeypot/stats": {
+    "since": "2026-12-04T19:05:50Z",
+    "events": 2440,
+    "sources": 62,
+    "logins": 0,
+    "by_kind": [
+      {
+        "key": "http:exploit",
+        "count": 1729
+      },
+      {
+        "key": "http:scan",
+        "count": 698
+      },
+      {
+        "key": "scanner:research",
+        "count": 6
+      },
+      {
+        "key": "http:exploit:rce",
+        "count": 3
+      }
+    ],
+    "by_country": [
+      {
+        "key": "BE",
+        "count": 832,
+        "sources": 6
+      },
+      {
+        "key": "DE",
+        "count": 997,
+        "sources": 7
+      },
+      {
+        "key": "ES",
+        "count": 486,
+        "sources": 1
+      },
+      {
+        "key": "GB",
+        "count": 61,
+        "sources": 2
+      },
+      {
+        "key": "US",
+        "count": 45,
+        "sources": 32
+      },
+      {
+        "key": "HK",
+        "count": 4,
+        "sources": 2
+      }
+    ],
+    "top_sources": [
+      {
+        "key": "203.0.113.5",
+        "count": 819,
+        "country": "BE"
+      },
+      {
+        "key": "203.0.113.9",
+        "count": 491,
+        "country": "DE"
+      }
+    ]
+  }
+}

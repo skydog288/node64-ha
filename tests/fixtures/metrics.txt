@@ -1,0 +1,36 @@
+# HELP node64_uptime_seconds Laufzeit seit dem Start.
+# TYPE node64_uptime_seconds gauge
+node64_uptime_seconds 104802.46
+# HELP node64_start_time_seconds Startzeit des Prozesses (Unix-Zeit).
+# TYPE node64_start_time_seconds gauge
+node64_start_time_seconds 1.796373838e+09
+# HELP node64_data_disk_free_bytes Freier Speicherplatz fuer das Datenverzeichnis.
+# TYPE node64_data_disk_free_bytes gauge
+node64_data_disk_free_bytes 5.5883184128e+11
+# TYPE node64_cpu_cores gauge
+node64_cpu_cores 6
+# TYPE node64_link_connected gauge
+node64_link_connected 1
+# TYPE node64_dns64_cache_hits_total counter
+node64_dns64_cache_hits_total 42592
+# TYPE node64_dns64_up gauge
+node64_dns64_up 1
+# TYPE node64_honeypot_unique_sources gauge
+node64_honeypot_unique_sources 69
+# HELP node64_honeypot_report_last_success_timestamp Letzte erfolgreiche Meldung (0 = noch keine).
+# TYPE node64_honeypot_report_last_success_timestamp gauge
+node64_honeypot_report_last_success_timestamp 0
+# TYPE node64_ipam64_unknown_devices gauge
+node64_ipam64_unknown_devices 25
+# HELP node64_dns64_queries_total Anzahl DNS-Anfragen.
+# TYPE node64_dns64_queries_total counter
+node64_dns64_queries_total{result="blocked"} 19433
+# HELP node64_cert_auto_renew Automatische Erneuerung aktiv.
+# TYPE node64_cert_auto_renew gauge
+node64_cert_auto_renew{cert_id="5",name="*.example.org",source="upload"} 0
+# TYPE node64_query_duration_seconds histogram
+node64_query_duration_seconds_bucket{le="0.1"} 10
+node64_query_duration_seconds_sum 1.5
+node64_query_duration_seconds_count 12
+go_goroutines 42
+node64_broken NaN

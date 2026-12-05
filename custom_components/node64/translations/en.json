@@ -1,0 +1,611 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add Node64",
+        "description": "Search the local network for Node64 or enter the address yourself.",
+        "menu_options": {
+          "scan": "Search the network",
+          "manual": "Enter manually"
+        }
+      },
+      "manual": {
+        "title": "Connect Node64",
+        "description": "Host and port of the node (default 8080). Create the API key in Node64 under 'API'.",
+        "data": {
+          "host": "Host / IP",
+          "port": "Port",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify certificate",
+          "api_key": "API key (node64_…)"
+        }
+      },
+      "scan": {
+        "title": "Nodes found",
+        "description": "Select the node to add.",
+        "data": {
+          "node": "Node"
+        }
+      },
+      "credentials": {
+        "title": "API key",
+        "description": "Node64 at {host}. Create the API key in Node64 under 'API'.",
+        "data": {
+          "api_key": "API key (node64_…)"
+        }
+      },
+      "reconfigure": {
+        "title": "Change connection",
+        "description": "New address of the same node. Leave the API key empty to keep the current one.",
+        "data": {
+          "host": "Host / IP",
+          "port": "Port",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify certificate",
+          "api_key": "New API key (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New API key required",
+        "data": {
+          "api_key": "API key (node64_…)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Node not reachable.",
+      "invalid_auth": "API key rejected.",
+      "unknown": "Unknown error.",
+      "no_nodes_found": "No Node64 found in the local network. Please enter the address."
+    },
+    "abort": {
+      "already_configured": "This node is already configured.",
+      "reauth_successful": "New API key saved.",
+      "reconfigure_successful": "Connection updated.",
+      "wrong_device": "A different node answers at this address. Add a new integration for another node.",
+      "not_ipv4": "Only IPv4 addresses are supported."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Node64 settings",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "allow_write": "Allow writing API calls"
+        },
+        "data_description": {
+          "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it."
+        }
+      }
+    }
+  },
+  "device": {
+    "healthchecks": {
+      "name": "{title} Healthchecks"
+    },
+    "monitor64": {
+      "name": "{title} Monitor64"
+    },
+    "dns64": {
+      "name": "{title} DNS64"
+    },
+    "dyndns": {
+      "name": "{title} DynDNS64"
+    },
+    "certs": {
+      "name": "{title} Certificates"
+    },
+    "proxy64": {
+      "name": "{title} PROXY64"
+    },
+    "honeypot": {
+      "name": "{title} Honeypot64"
+    },
+    "ipam64": {
+      "name": "{title} IPAM64"
+    },
+    "metrics": {
+      "name": "{title} Prometheus metrics"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "any_check_down": {
+        "name": "Any check down"
+      },
+      "cdn64_stats_decoy_active": {
+        "name": "Decoy active"
+      },
+      "cert_expiring": {
+        "name": "{name} expiring soon"
+      },
+      "check": {
+        "name": "{name}"
+      },
+      "dns64_status_blocking_paused": {
+        "name": "Filter paused"
+      },
+      "dns64_status_blocking_until_resumed": {
+        "name": "Paused until resumed"
+      },
+      "dyndns_status_ipv4_no_route": {
+        "name": "IPv4 without route"
+      },
+      "dyndns_status_ipv6_no_route": {
+        "name": "IPv6 without route"
+      },
+      "host_problem": {
+        "name": "Problem"
+      },
+      "module_problem": {
+        "name": "Module {name} error"
+      },
+      "module_running": {
+        "name": "Module {name} running"
+      },
+      "monitor_any_problem": {
+        "name": "Problems present"
+      },
+      "monitor_overview_running": {
+        "name": "Running"
+      },
+      "proxy_host": {
+        "name": "{name}"
+      },
+      "reachable": {
+        "name": "API reachable"
+      }
+    },
+    "button": {
+      "cert_renew": {
+        "name": "Renew {name}"
+      },
+      "check_run": {
+        "name": "Check {name} now"
+      },
+      "refresh": {
+        "name": "Refresh data"
+      }
+    },
+    "sensor": {
+      "cdn64_stats_dropped": {
+        "name": "Dropped"
+      },
+      "cert_days": {
+        "name": "{name} remaining validity"
+      },
+      "cert_expires": {
+        "name": "{name} expires"
+      },
+      "check_latency": {
+        "name": "{name} response time"
+      },
+      "checks_down": {
+        "name": "Checks down"
+      },
+      "checks_total": {
+        "name": "Checks total"
+      },
+      "checks_up": {
+        "name": "Checks OK"
+      },
+      "dns64_status_listen": {
+        "name": "Listening on"
+      },
+      "dns64_status_retentiondays": {
+        "name": "Query log retention"
+      },
+      "dns64_status_router": {
+        "name": "Router"
+      },
+      "dns64_status_routersource": {
+        "name": "Router source"
+      },
+      "dns64_status_startedat": {
+        "name": "Started"
+      },
+      "dns64_status_version": {
+        "name": "Version"
+      },
+      "dns64_summary_blocklistsize": {
+        "name": "Domains on blocklists"
+      },
+      "dns64_summary_listsloadedat": {
+        "name": "Blocklists loaded"
+      },
+      "dns64_summary_summary_avgupstreamms": {
+        "name": "Upstream response time"
+      },
+      "dns64_summary_summary_blocked": {
+        "name": "Blocked"
+      },
+      "dns64_summary_summary_cached": {
+        "name": "From cache"
+      },
+      "dns64_summary_summary_clients": {
+        "name": "Clients"
+      },
+      "dns64_summary_summary_total": {
+        "name": "Queries"
+      },
+      "dns64_summary_uptimeseconds": {
+        "name": "DNS uptime"
+      },
+      "dyndns_status_interval_minutes": {
+        "name": "Check interval"
+      },
+      "dyndns_status_ipv4_changed_at": {
+        "name": "IPv4 changed"
+      },
+      "dyndns_status_ipv4_ip": {
+        "name": "IPv4 address"
+      },
+      "dyndns_status_ipv6_changed_at": {
+        "name": "IPv6 changed"
+      },
+      "dyndns_status_ipv6_error": {
+        "name": "IPv6 error"
+      },
+      "dyndns_status_ipv6_ip": {
+        "name": "IPv6 address"
+      },
+      "dyndns_status_limit_limit": {
+        "name": "Update limit (24 h)"
+      },
+      "dyndns_status_limit_used": {
+        "name": "Updates (24 h)"
+      },
+      "honeypot_events_24h": {
+        "name": "Events (24 h)"
+      },
+      "honeypot_exploits_24h": {
+        "name": "Exploit attempts (24 h)"
+      },
+      "host_cpu": {
+        "name": "CPU"
+      },
+      "host_disk": {
+        "name": "Disk"
+      },
+      "host_new": {
+        "name": "New services"
+      },
+      "host_problems": {
+        "name": "Problems"
+      },
+      "host_ram": {
+        "name": "RAM"
+      },
+      "host_services": {
+        "name": "Services"
+      },
+      "host_state": {
+        "name": "State"
+      },
+      "host_vanished": {
+        "name": "Vanished services"
+      },
+      "metric_node64_cdn64_honeypot_blocks": {
+        "name": "Honeypot blocks active"
+      },
+      "metric_node64_cdn64_honeypot_blocks_total": {
+        "name": "Honeypot blocks"
+      },
+      "metric_node64_cdn64_honeypot_decoy_total": {
+        "name": "Handed to decoy"
+      },
+      "metric_node64_cdn64_honeypot_rejected_total": {
+        "name": "Rejected by block"
+      },
+      "metric_node64_cdn64_honeypot_reported_total": {
+        "name": "Reported to honeypot"
+      },
+      "metric_node64_cdn64_hosts": {
+        "name": "Proxy hosts (metric)"
+      },
+      "metric_node64_cdn64_online_domains_limit": {
+        "name": "CDN domains allowed"
+      },
+      "metric_node64_cdn64_online_domains_used": {
+        "name": "CDN domains used"
+      },
+      "metric_node64_cdn64_online_last_sync_seconds": {
+        "name": "CDN last synced"
+      },
+      "metric_node64_cdn64_online_subdomains_limit": {
+        "name": "CDN subdomains allowed"
+      },
+      "metric_node64_cdn64_online_subdomains_used": {
+        "name": "CDN subdomains used"
+      },
+      "metric_node64_cdn64_online_sync_ok": {
+        "name": "CDN sync OK"
+      },
+      "metric_node64_cdn64_online_traffic_limit_bytes": {
+        "name": "CDN traffic limit (month)"
+      },
+      "metric_node64_cdn64_online_traffic_used_bytes": {
+        "name": "CDN traffic (month)"
+      },
+      "metric_node64_certs": {
+        "name": "Certificates"
+      },
+      "metric_node64_cpu_cores": {
+        "name": "CPU cores"
+      },
+      "metric_node64_data_disk_free_bytes": {
+        "name": "Free storage"
+      },
+      "metric_node64_data_disk_size_bytes": {
+        "name": "Storage size"
+      },
+      "metric_node64_database_bytes": {
+        "name": "Database size"
+      },
+      "metric_node64_dns64_blocking_paused": {
+        "name": "Filter paused (metric)"
+      },
+      "metric_node64_dns64_cache_entries": {
+        "name": "Cache entries"
+      },
+      "metric_node64_dns64_cache_hits_total": {
+        "name": "Cache hits"
+      },
+      "metric_node64_dns64_cache_max_entries": {
+        "name": "Cache size"
+      },
+      "metric_node64_dns64_cache_misses_total": {
+        "name": "Cache misses"
+      },
+      "metric_node64_dns64_cache_stale_served_total": {
+        "name": "Served stale"
+      },
+      "metric_node64_dns64_query_duration_seconds_count": {
+        "name": "Answers total"
+      },
+      "metric_node64_dns64_query_duration_seconds_sum": {
+        "name": "Response time total"
+      },
+      "metric_node64_dns64_querylog_dropped_total": {
+        "name": "Queries not logged"
+      },
+      "metric_node64_dns64_refused_total": {
+        "name": "Refused queries"
+      },
+      "metric_node64_dns64_start_time_seconds": {
+        "name": "DNS started (metric)"
+      },
+      "metric_node64_dns64_up": {
+        "name": "DNS server running"
+      },
+      "metric_node64_dyndns_updates_24h": {
+        "name": "Calls to ipv64 (24 h)"
+      },
+      "metric_node64_group_members": {
+        "name": "Cluster members"
+      },
+      "metric_node64_group_members_online": {
+        "name": "Cluster members online"
+      },
+      "metric_node64_group_members_suspended": {
+        "name": "Cluster members suspended"
+      },
+      "metric_node64_hc_incidents_open": {
+        "name": "Open incidents"
+      },
+      "metric_node64_honeypot_buffer_events": {
+        "name": "Pending events"
+      },
+      "metric_node64_honeypot_dropped_total": {
+        "name": "Dropped events"
+      },
+      "metric_node64_honeypot_log_lines_total": {
+        "name": "Log lines read"
+      },
+      "metric_node64_honeypot_proxy_access_dropped_total": {
+        "name": "PROXY64 accesses dropped"
+      },
+      "metric_node64_honeypot_proxy_access_total": {
+        "name": "PROXY64 accesses"
+      },
+      "metric_node64_honeypot_proxy_blocks_total": {
+        "name": "PROXY64 instant blocks"
+      },
+      "metric_node64_honeypot_proxy_decoy_total": {
+        "name": "PROXY64 decoy requests"
+      },
+      "metric_node64_honeypot_report_errors_total": {
+        "name": "Report errors"
+      },
+      "metric_node64_honeypot_report_last_success_timestamp": {
+        "name": "Last report to ipv64"
+      },
+      "metric_node64_honeypot_report_sources_total": {
+        "name": "Reported source IPs"
+      },
+      "metric_node64_honeypot_services": {
+        "name": "Trap services"
+      },
+      "metric_node64_honeypot_services_listening": {
+        "name": "Trap services listening"
+      },
+      "metric_node64_honeypot_unique_sources": {
+        "name": "Attacker IPs (24 h)"
+      },
+      "metric_node64_honeypot_up": {
+        "name": "Running"
+      },
+      "metric_node64_ipam64_conflicts": {
+        "name": "Conflicts"
+      },
+      "metric_node64_ipam64_hints": {
+        "name": "Hints"
+      },
+      "metric_node64_ipam64_last_scan_seconds": {
+        "name": "Last network scan"
+      },
+      "metric_node64_ipam64_prefixes": {
+        "name": "Prefixes"
+      },
+      "metric_node64_ipam64_unknown_devices": {
+        "name": "Unknown devices"
+      },
+      "metric_node64_link_conflicts": {
+        "name": "Sync conflicts"
+      },
+      "metric_node64_link_connected": {
+        "name": "Hub connected"
+      },
+      "metric_node64_link_last_sync_seconds": {
+        "name": "Last hub sync"
+      },
+      "metric_node64_link_linked": {
+        "name": "Linked to account"
+      },
+      "metric_node64_link_online_checks_limit": {
+        "name": "Online checks daily limit"
+      },
+      "metric_node64_link_online_checks_today": {
+        "name": "Online checks today"
+      },
+      "metric_node64_link_outbox": {
+        "name": "Pending uploads"
+      },
+      "metric_node64_mcp_enabled": {
+        "name": "MCP interface enabled"
+      },
+      "metric_node64_start_time_seconds": {
+        "name": "Started"
+      },
+      "metric_node64_uptime_seconds": {
+        "name": "Uptime"
+      },
+      "monitor_hosts": {
+        "name": "Monitored hosts"
+      },
+      "monitor_overview_counts_crit": {
+        "name": "Services critical"
+      },
+      "monitor_overview_counts_ok": {
+        "name": "Services OK"
+      },
+      "monitor_overview_counts_unknown": {
+        "name": "Services unknown"
+      },
+      "monitor_overview_counts_warn": {
+        "name": "Services warning"
+      },
+      "monitor_overview_open_unacked": {
+        "name": "Unacknowledged"
+      },
+      "monitor_overview_services": {
+        "name": "Services"
+      },
+      "monitor_overview_unreachable": {
+        "name": "Unreachable"
+      },
+      "monitor_problems": {
+        "name": "Open problems"
+      },
+      "proxy_hosts": {
+        "name": "Proxy hosts"
+      },
+      "version": {
+        "name": "Version"
+      }
+    },
+    "switch": {
+      "module": {
+        "name": "Module {name}"
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Node64 entry {entry_id} is not loaded."
+    },
+    "node_not_found": {
+      "message": "Node64 {node} not found."
+    },
+    "no_node_loaded": {
+      "message": "No Node64 instance is loaded."
+    },
+    "multiple_nodes": {
+      "message": "Several nodes are set up – please select one (config_entry_id)."
+    },
+    "path_not_relative": {
+      "message": "Only paths like /api/… are allowed, no full URLs."
+    },
+    "path_dotdot": {
+      "message": "The path must not contain '..'."
+    },
+    "path_not_api": {
+      "message": "The path must start with /api/."
+    },
+    "write_blocked": {
+      "message": "{method} is blocked. Allow writing API calls in the Node64 integration options."
+    },
+    "api_error": {
+      "message": "Node64 API error: {error}"
+    },
+    "module_error": {
+      "message": "Module {module}: {error}"
+    },
+    "invalid_auth": {
+      "message": "The Node64 API key was rejected."
+    },
+    "cannot_connect": {
+      "message": "Node64 is not reachable: {error}"
+    }
+  },
+  "services": {
+    "api_call": {
+      "name": "API call",
+      "description": "Call any endpoint of the local Node64 API (path must start with /api/) and return the response. Admins and automations only. POST, PUT and DELETE must be allowed in the node's options.",
+      "fields": {
+        "method": {
+          "name": "Method",
+          "description": "HTTP method."
+        },
+        "path": {
+          "name": "Path",
+          "description": "Path below /api/, query allowed."
+        },
+        "body": {
+          "name": "Body (JSON)",
+          "description": "JSON body for POST/PUT."
+        },
+        "config_entry_id": {
+          "name": "Node",
+          "description": "Only needed if several nodes are set up."
+        }
+      }
+    },
+    "dns64_pause": {
+      "name": "Pause DNS64 filter",
+      "description": "Turns the DNS filter off for some minutes.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "Duration of the pause."
+        },
+        "config_entry_id": {
+          "name": "Node",
+          "description": "Only needed if several nodes are set up."
+        }
+      }
+    },
+    "dns64_resume": {
+      "name": "Resume DNS64 filter",
+      "description": "Ends the pause of the DNS filter.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Node",
+          "description": "Only needed if several nodes are set up."
+        }
+      }
+    }
+  }
+}

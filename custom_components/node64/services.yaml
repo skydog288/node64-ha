@@ -1,0 +1,44 @@
+# Namen und Beschreibungen stehen in strings.json / translations/*.json (services.*)
+api_call:
+  fields:
+    method:
+      required: true
+      default: GET
+      selector:
+        select:
+          options: [GET, POST, PUT, DELETE]
+    path:
+      required: true
+      example: /api/dns64/status
+      selector:
+        text:
+    body:
+      required: false
+      selector:
+        object:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: node64
+dns64_pause:
+  fields:
+    minutes:
+      required: true
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 1440
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: node64
+dns64_resume:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: node64

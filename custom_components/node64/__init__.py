@@ -1,0 +1,94 @@
+"""Node64 – Home-Assistant-Integration für den Homelab-Container von ipv64.net."""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_PORT, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+
+from .api import Node64Api
+from .cleanup import StaleEntryCleaner, host_device_is_stale
+from .const import CONF_API_KEY, CONF_SSL, CONF_VERIFY_SSL, DOMAIN
+from .coordinator import Node64Coordinator
+from .helpers import first
+from .migration import async_migrate_entry, async_migrate_monitor_hosts
+from .services import async_setup_services
+
+_LOGGER = logging.getLogger(__name__)
+
+__all__ = [
+    "async_migrate_entry",
+    "async_remove_config_entry_device",
+    "async_setup",
+    "async_setup_entry",
+    "async_unload_entry",
+]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.BUTTON]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Aktionen einmal registrieren – sie bleiben, auch wenn keine Node geladen ist."""
+    async_setup_services(hass)
+    return True
+
+
+def _bind_to_node(hass: HomeAssistant, entry: ConfigEntry, coordinator: Node64Coordinator) -> None:
+    """Unique-ID von "Host:Port" (bis 0.3.0) auf die Kennung der Node umstellen."""
+    node_id = first(first((coordinator.data or {}).get("status"), "node"), "id")
+    if not node_id or entry.unique_id == str(node_id):
+        return
+    if any(e.unique_id == str(node_id) for e in hass.config_entries.async_entries(DOMAIN) if e is not entry):
+        _LOGGER.warning("Node64: Node %s ist doppelt eingerichtet – Unique-ID bleibt %s", node_id, entry.unique_id)
+        return
+    hass.config_entries.async_update_entry(entry, unique_id=str(node_id))
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    session = async_get_clientsession(hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, False))
+    api = Node64Api(
+        session,
+        entry.data[CONF_HOST],
+        entry.data[CONF_PORT],
+        entry.data[CONF_API_KEY],
+        entry.data.get(CONF_SSL, False),
+    )
+    coordinator = Node64Coordinator(hass, entry, api)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    _bind_to_node(hass, entry, coordinator)
+    async_migrate_monitor_hosts(hass, entry, coordinator.data.get("monitor_hosts"))
+
+    # Haupt-Gerät zuerst anlegen, damit die Untergeräte darauf verweisen können
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, **coordinator.device_info("node")
+    )
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    cleaner = StaleEntryCleaner(hass, entry, coordinator)
+    entry.async_on_unload(coordinator.async_add_listener(cleaner.async_check))
+    entry.async_on_unload(entry.add_update_listener(_options_updated))
+    return True
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts, die die Node nicht mehr kennt."""
+    return host_device_is_stale(entry.runtime_data, entry, device)
+
+
+async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

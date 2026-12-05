@@ -1,0 +1,162 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo_dark.png">
+  <img alt="Node64" src="docs/logo_light.png" height="64">
+</picture>
+
+# Node64 für Home Assistant
+
+Inoffizielle Integration für [Node64](https://node64.de) (Homelab-Container von ipv64.net).
+Spricht lokal mit der Node64-JSON-API (`/api/…`) und `/api/metrics`. Keine Cloud.
+
+> Nicht von ipv64.net entwickelt oder unterstützt. Fehler und Wünsche zur Integration bitte als
+> [Issue in diesem Repository](https://github.com/skydog288/node64-ha/issues).
+
+## Installation über HACS
+
+1. HACS öffnen → ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/skydog288/node64-ha`,
+   Typ *Integration* → *Hinzufügen*.
+2. „Node64“ suchen, *Herunterladen*, Home Assistant **neu starten**.
+3. Weiter mit Schritt 3 unten.
+
+Voraussetzung: Home Assistant 2026.10 oder neuer.
+
+## Installation (manuell)
+
+1. Ordner `custom_components/node64` in deinen Home-Assistant-Konfigurationsordner kopieren
+   (dort, wo `configuration.yaml` liegt → `config/custom_components/node64`).
+2. Home Assistant **neu starten**.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → „Node64“*.
+4. **Im Netz suchen** wählen: HA prüft das eigene Netz (höchstens das /24 um die eigene Adresse) auf
+   Port 8080 und listet gefundene Nodes – danach nur noch den API-Key eingeben. Alternativ
+   **Manuell eingeben** (Host, Port, Key).
+
+## API-Key anlegen
+
+In Node64: Menü **API** (`/api/docs`) → *API-Keys* → Namen `homeassistant` eingeben → *Erzeugen*
+→ Key (`node64_…`) sofort kopieren, er wird nur einmal angezeigt.
+
+> Ein Key hat die Rechte seines Benutzers. Nur zum Anschauen: Key eines **Nur-lesen-Benutzers**
+> verwenden (ab Node64 1.7.0). Dann funktionieren Schalter/Buttons allerdings nicht.
+
+Im Dialog: Host/IP, Port (8080), Key. „HTTPS“ nur anhaken, wenn du die Node über https
+ansprichst; „Zertifikat prüfen“ aus lassen bei selbstsigniertem Zertifikat.
+
+Die Integration ist an die **Kennung der Node** gebunden, nicht an ihre Adresse. Neue IP, anderer
+Port oder neuer API-Key: *Einstellungen → Geräte & Dienste → Node64 → ⋮ → Neu konfigurieren*.
+Antwortet unter der neuen Adresse eine andere Node, wird das abgelehnt.
+
+Unter *Konfigurieren*:
+- **Abfrageintervall** (Standard 60 s). Die Node begrenzt Anfragen je IP – nicht unter 15 s gehen.
+- **Schreibende API-Aufrufe erlauben** (Standard aus) – siehe `node64.api_call`.
+
+## Was du bekommst
+
+Eine **feste Liste** von Sensoren (`custom_components/node64/descriptions.py`) mit passenden
+Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitäten mehr.
+
+| Gerät | Entitäten |
+|---|---|
+| Node64 (Haupt) | Version, API erreichbar, Laufzeit, Startzeit, freier Speicher, Abgleich mit dem ipv64-Hub, je Modul „läuft“/„Fehler“ + **Schalter**, Button „Daten aktualisieren“ |
+| Healthchecks | je Check ein Binärsensor (up/down, pausiert = unbekannt) + Antwortzeit + Button „jetzt prüfen“; Zähler gesamt/gestört/ok, „irgendein Check gestört“, offene Störungen |
+| Monitor64 | je Host ein eigenes Gerät (erkannt über die uid) mit Zustand, Problem, CPU/RAM/Festplatte in %, Dienste, Probleme; Übersicht (Dienste je Zustand, offene/unquittierte Probleme) |
+| DNS64 | Anfragen, blockiert, Cache, Clients, Upstream-Antwortzeit, Domains in Blocklisten, „Filter pausiert“, Router |
+| DynDNS64 | IPv4/IPv6-Adresse, letzte Änderung, Updates (24 h), „ohne Route“ |
+| PROXY64 | Proxy-Hosts (Zahl + Erreichbarkeit je Host), Köder, Honeypot-Sperren, CDN-Kontingent |
+| Honeypot64 | Angreifer-IPs (24 h), Zugriffe/Sperren über PROXY64, Meldungen an ipv64 |
+| IPAM64 | Präfixe, Konflikte, Hinweise, unbekannte Geräte, letzter Netz-Scan |
+| Zertifikate | je Zertifikat Restlaufzeit, Ablaufdatum, „läuft bald ab“ (< 14 Tage), Button „erneuern“ |
+
+Selten gebrauchte Werte sind anfangs deaktiviert und unter *Entitäten* einschaltbar.
+Ausgeschaltete Module (die Node antwortet mit 404) werden übersprungen und regelmäßig neu geprüft.
+Neue Checks/Hosts/Zertifikate erscheinen automatisch.
+
+## Aktionen
+
+| Aktion | Zweck |
+|---|---|
+| `node64.api_call` | Beliebigen Endpunkt der Node aufrufen und die Antwort zurückgeben (`response_variable`). **Nur für Admins und Automationen.** Pfad muss mit `/api/` beginnen, `..` und vollständige URLs werden abgelehnt. `GET` geht immer; `POST`, `PUT`, `DELETE` erst nach Freischaltung in den Optionen. |
+| `node64.dns64_pause` | DNS-Filter für 1–1440 Minuten pausieren |
+| `node64.dns64_resume` | Pause aufheben |
+
+Bei mehreren Nodes wählst du die Node über das Feld *Node* (`config_entry_id`). Das alte Textfeld
+`node` (Host oder Titel) funktioniert weiter.
+
+## Honeypot-Zusammenfassung
+
+`sensor.…_honeypot64_ereignisse_24_h` zählt die Honeypot-Ereignisse der letzten 24 Stunden
+(aus `/api/honeypot/stats`, alle 5 Minuten aktualisiert). Attribute: `verschiedene_ips`,
+`exploit_versuche`, `anmeldeversuche`, `top_laender` und `top_quellen` (je die 5 häufigsten), `seit`.
+Dazu `…_exploit_versuche_24_h` als eigener Sensor.
+
+### Umstieg von 0.1.0
+
+Beim ersten Start von 0.2.0 werden bestehende Entitäten übernommen – **die entity_ids bleiben gleich**:
+
+- Sensoren der festen Liste, die 0.1.0 automatisch angelegt und deaktiviert hatte, werden eingeschaltet
+  (was du selbst deaktiviert hast, bleibt aus).
+- Monitor64-Hosts werden von Name auf uid umgestellt. Haben zwei Hosts denselben Namen, behält der
+  erste seine Entitäten, der zweite kommt als eigenes Gerät „Name (Art)“ hinzu.
+- Ab 0.3.0: Automatisch erzeugte Einträge aus 0.1.0, die es in der festen Liste nicht gibt, werden
+  einmalig entfernt, ebenso Geräte, die dadurch leer werden (z. B. „Prometheus-Metriken“).
+
+### Aufräumen im laufenden Betrieb
+
+Löschst du auf der Node einen Check, Monitor64-Host, ein Zertifikat oder einen Proxy-Host, verschwinden
+die zugehörigen Entitäten (und beim Host das Gerät) automatisch – aber erst, wenn der Eintrag in **drei
+Abrufen hintereinander** fehlt. Liefert die Node eine leere Liste, einen Fehler oder ist sie nicht
+erreichbar, wird nichts gelöscht. Monitor64-Hosts, die es nicht mehr gibt, lassen sich außerdem direkt
+über *Gerät löschen* entfernen.
+
+## Automatische Erkennung (Zeroconf)
+
+Die Integration lauscht auf den mDNS-Dienst **`_node64._tcp.local.`**. Kündigt eine Node sich so an,
+erscheint sie in HA unter *Entdeckt*, ganz ohne Suche; ändert sich ihre IP, übernimmt HA die neue
+Adresse selbst. Node64 1.7.16 kündigt sich noch nicht an – bis dahin hilft die Netzsuche.
+
+Erwartet wird (Vorschlag an die Node64-Entwickler):
+
+| Feld | Inhalt |
+|---|---|
+| Dienst | `_node64._tcp.local.`, Port = Port der Weboberfläche (8080) |
+| TXT `id` | Kennung der Node (wie `node.id` in `/api/status`) – damit erkennt HA eine Node auch unter neuer IP |
+| TXT `name` | Anzeigename der Node (wie `node.name`) |
+| TXT `version` | Node64-Version |
+| TXT `https` | `1`, wenn die Oberfläche HTTPS spricht, sonst `0` |
+
+## Sprachen
+
+Alle Anzeigenamen (Entitäten, Geräte, Aktionen, Fehlermeldungen, Dialoge) stehen in
+`custom_components/node64/strings.json` (Englisch, Grundlage) und `translations/de.json`.
+Home Assistant zeigt sie in der eingestellten Sprache. Weitere Sprache: `strings.json` nach
+`translations/<sprache>.json` kopieren und übersetzen – `tests/test_translations.py` prüft, dass
+Schlüssel und Platzhalter vollständig sind.
+
+## Icon und Logo
+
+**Logo: Dennis, ipv64.net** – mit Erlaubnis verwendet; nicht Teil der MIT-Lizenz.
+
+Liegen in `custom_components/node64/brand/` (ab Home Assistant 2026.x liest HA sie direkt von dort):
+`icon.png` (256 px, quadratisch, der „64“-Kasten), `logo.png` für das helle und `dark_logo.png` für das dunkle
+Design (128 px hoch), jeweils mit `@2x`-Variante. Quelle ist `docs/node64_dark.svg`.
+
+## Entwicklung
+
+Voraussetzung: [uv](https://docs.astral.sh/uv/) (holt Python 3.14 selbst).
+
+```bash
+uv venv --python 3.14 .venv
+uv pip install --python .venv -r requirements_test.txt
+.venv/bin/ruff check .        # Code-Prüfung
+.venv/bin/pytest              # Tests
+```
+
+Die Tests laufen ohne echte Node: `tests/conftest.py` ersetzt die API durch
+`FakeNode64Api`, die aus `tests/fixtures/api.json` und `metrics.txt` antwortet
+(erfundene Daten, gleiche Struktur wie Node64 1.7.16).
+
+Bei jedem Push und Pull Request prüft GitHub Actions automatisch: Ruff, Tests,
+[Hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) und die HACS-Validierung.
+
+## Lizenz
+
+Code: [MIT](LICENSE). Das Node64-Logo (Urheber: Dennis, ipv64.net) ist davon ausgenommen.
