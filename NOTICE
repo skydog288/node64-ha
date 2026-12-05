@@ -1,0 +1,7 @@
+Node64 for Home Assistant
+Copyright (c) 2026 skydog288 – code licensed under the MIT License (see LICENSE).
+
+The Node64 logo and the icons derived from it are NOT covered by the MIT License:
+  - custom_components/node64/brand/*.png
+  - docs/node64_dark.svg, docs/logo_dark.png, docs/logo_light.png
+Logo: Dennis, ipv64.net. Used with permission.

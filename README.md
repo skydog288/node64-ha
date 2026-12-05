@@ -159,4 +159,4 @@ Bei jedem Push und Pull Request prüft GitHub Actions automatisch: Ruff, Tests,
 
 ## Lizenz
 
-Code: [MIT](LICENSE). Das Node64-Logo (Urheber: Dennis, ipv64.net) ist davon ausgenommen.
+Code: [MIT](LICENSE). Das Node64-Logo (Urheber: Dennis, ipv64.net) ist davon ausgenommen, siehe [NOTICE](NOTICE).
