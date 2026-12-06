@@ -73,10 +73,14 @@
         "title": "Node64 Einstellungen",
         "data": {
           "scan_interval": "Abfrageintervall (Sekunden)",
-          "allow_write": "Schreibende API-Aufrufe erlauben"
+          "allow_write": "Schreibende API-Aufrufe erlauben",
+          "monitor_guests": "Monitor64: VMs und LXC-Container als Geräte",
+          "monitor_containers": "Monitor64: Docker-Container als Geräte"
         },
         "data_description": {
-          "allow_write": "Erlaubt POST, PUT und DELETE über die Aktion node64.api_call. Schalter, Buttons und DNS64-Pause funktionieren auch ohne."
+          "allow_write": "Erlaubt POST, PUT und DELETE über die Aktion node64.api_call. Schalter, Buttons und DNS64-Pause funktionieren auch ohne.",
+          "monitor_guests": "Jede VM und jeder LXC-Container eines von Monitor64 überwachten Proxmox-Hosts wird ein eigenes Gerät unter dem Host.",
+          "monitor_containers": "Jeder Docker-Container eines von Monitor64 überwachten Docker-Hosts wird ein eigenes Gerät. Kann viele Geräte ergeben."
         }
       }
     }
@@ -135,6 +139,9 @@
       },
       "dyndns_status_ipv6_no_route": {
         "name": "IPv6 ohne Route"
+      },
+      "guest_running": {
+        "name": "Läuft"
       },
       "host_problem": {
         "name": "Problem"
@@ -257,6 +264,33 @@
       "dyndns_status_limit_used": {
         "name": "Updates (24 h)"
       },
+      "guest_cpu": {
+        "name": "CPU"
+      },
+      "guest_mem": {
+        "name": "RAM"
+      },
+      "guest_mem_used": {
+        "name": "RAM belegt"
+      },
+      "guest_net_in": {
+        "name": "Netzwerk eingehend"
+      },
+      "guest_net_out": {
+        "name": "Netzwerk ausgehend"
+      },
+      "guest_read": {
+        "name": "Lesen"
+      },
+      "guest_restarts": {
+        "name": "Neustarts"
+      },
+      "guest_state": {
+        "name": "Zustand"
+      },
+      "guest_write": {
+        "name": "Schreiben"
+      },
       "honeypot_events_24h": {
         "name": "Ereignisse (24 h)"
       },
@@ -286,6 +320,15 @@
       },
       "host_vanished": {
         "name": "Verschwundene Dienste"
+      },
+      "iface_in": {
+        "name": "{name} eingehend"
+      },
+      "iface_out": {
+        "name": "{name} ausgehend"
+      },
+      "iface_util": {
+        "name": "{name} Auslastung"
       },
       "metric_node64_cdn64_honeypot_blocks": {
         "name": "Honeypot-Sperren aktiv"

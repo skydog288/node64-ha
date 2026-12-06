@@ -12,7 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import Node64Api
-from .cleanup import StaleEntryCleaner, host_device_is_stale
+from .cleanup import StaleEntryCleaner, guest_device_is_stale, host_device_is_stale
 from .const import CONF_API_KEY, CONF_SSL, CONF_VERIFY_SSL, DOMAIN
 from .coordinator import Node64Coordinator
 from .helpers import first
@@ -82,8 +82,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry
 ) -> bool:
-    """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts, die die Node nicht mehr kennt."""
-    return host_device_is_stale(entry.runtime_data, entry, device)
+    """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts und -Gäste, die die Node nicht mehr kennt."""
+    coordinator = entry.runtime_data
+    return host_device_is_stale(coordinator, entry, device) or guest_device_is_stale(coordinator, entry, device)
 
 
 async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:

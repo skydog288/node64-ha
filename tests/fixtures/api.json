@@ -359,5 +359,270 @@
         "country": "DE"
       }
     ]
+  },
+  "/api/monitor64/hosts/uid-srv": {
+    "host": {
+      "uid": "uid-srv",
+      "name": "Server",
+      "kind": "pve"
+    },
+    "state": "ok",
+    "services": [
+      {
+        "key": "cpu",
+        "name": "CPU",
+        "kind": "cpu",
+        "state": "ok",
+        "category": "system",
+        "metrics": [
+          {
+            "name": "util",
+            "value": 0.86,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "key": "if:nic0",
+        "name": "nic0 (1 Gbit/s)",
+        "kind": "if",
+        "state": "ok",
+        "category": "network",
+        "metrics": [
+          {
+            "name": "in",
+            "value": 12.34,
+            "unit": "Mbit/s",
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "out",
+            "value": 1.5,
+            "unit": "Mbit/s",
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "util",
+            "value": 1.23,
+            "unit": "%",
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "errrate",
+            "value": 0,
+            "unit": "%",
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "errors",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            }
+          }
+        ]
+      },
+      {
+        "key": "if:vmbr0",
+        "name": "vmbr0 (1 Gbit/s)",
+        "kind": "if",
+        "state": "ok",
+        "category": "network",
+        "metrics": [
+          {
+            "name": "in",
+            "value": 0.06,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "Mbit/s"
+          },
+          {
+            "name": "out",
+            "value": 0.06,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "Mbit/s"
+          }
+        ]
+      },
+      {
+        "key": "vm:101",
+        "name": "web (VM 101)",
+        "custom_name": "web (VM 101)",
+        "kind": "vm",
+        "state": "ok",
+        "category": "guests",
+        "guest": true,
+        "soll": "run",
+        "metrics": [
+          {
+            "name": "running",
+            "value": 1,
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "locked",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "cpu",
+            "value": 3.2,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          },
+          {
+            "name": "mem",
+            "value": 25.5,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          },
+          {
+            "name": "mem_used",
+            "value": 1073741824,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "B"
+          },
+          {
+            "name": "net_in",
+            "value": 0.01,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "Mbit/s"
+          },
+          {
+            "name": "net_out",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "Mbit/s"
+          },
+          {
+            "name": "read",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "B/s"
+          },
+          {
+            "name": "write",
+            "value": 4096,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "B/s"
+          }
+        ]
+      },
+      {
+        "key": "ct:105",
+        "name": "i18n:monitor64.svc.guest",
+        "custom_name": "pihole (CT 105)",
+        "kind": "ct",
+        "state": "warn",
+        "category": "guests",
+        "guest": true,
+        "soll": "run",
+        "metrics": [
+          {
+            "name": "running",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "cpu",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          },
+          {
+            "name": "mem",
+            "value": 0,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "key": "ctr:nginx",
+        "name": "nginx",
+        "kind": "ctr",
+        "state": "ok",
+        "category": "docker",
+        "guest": true,
+        "metrics": [
+          {
+            "name": "running",
+            "value": 1,
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "restarts",
+            "value": 2,
+            "status": {
+              "state": "ok"
+            }
+          },
+          {
+            "name": "cpu",
+            "value": 0.1,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          },
+          {
+            "name": "mem",
+            "value": 1.5,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "%"
+          },
+          {
+            "name": "net_in",
+            "value": 0.0,
+            "status": {
+              "state": "ok"
+            },
+            "unit": "kbit/s"
+          }
+        ]
+      }
+    ]
   }
 }

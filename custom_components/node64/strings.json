@@ -73,10 +73,14 @@
         "title": "Node64 settings",
         "data": {
           "scan_interval": "Polling interval (seconds)",
-          "allow_write": "Allow writing API calls"
+          "allow_write": "Allow writing API calls",
+          "monitor_guests": "Monitor64: VMs and LXC containers as devices",
+          "monitor_containers": "Monitor64: Docker containers as devices"
         },
         "data_description": {
-          "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it."
+          "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it.",
+          "monitor_guests": "Each VM and LXC container of a Proxmox host monitored by Monitor64 becomes its own device below the host.",
+          "monitor_containers": "Each Docker container of a Docker host monitored by Monitor64 becomes its own device. Can mean many devices."
         }
       }
     }
@@ -135,6 +139,9 @@
       },
       "dyndns_status_ipv6_no_route": {
         "name": "IPv6 without route"
+      },
+      "guest_running": {
+        "name": "Running"
       },
       "host_problem": {
         "name": "Problem"
@@ -257,6 +264,33 @@
       "dyndns_status_limit_used": {
         "name": "Updates (24 h)"
       },
+      "guest_cpu": {
+        "name": "CPU"
+      },
+      "guest_mem": {
+        "name": "RAM"
+      },
+      "guest_mem_used": {
+        "name": "RAM used"
+      },
+      "guest_net_in": {
+        "name": "Network in"
+      },
+      "guest_net_out": {
+        "name": "Network out"
+      },
+      "guest_read": {
+        "name": "Disk read"
+      },
+      "guest_restarts": {
+        "name": "Restarts"
+      },
+      "guest_state": {
+        "name": "State"
+      },
+      "guest_write": {
+        "name": "Disk write"
+      },
       "honeypot_events_24h": {
         "name": "Events (24 h)"
       },
@@ -286,6 +320,15 @@
       },
       "host_vanished": {
         "name": "Vanished services"
+      },
+      "iface_in": {
+        "name": "{name} in"
+      },
+      "iface_out": {
+        "name": "{name} out"
+      },
+      "iface_util": {
+        "name": "{name} utilization"
       },
       "metric_node64_cdn64_honeypot_blocks": {
         "name": "Honeypot blocks active"

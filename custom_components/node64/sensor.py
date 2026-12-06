@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .coordinator import Node64Coordinator
 from .descriptions import HOST_VALUES, SENSORS, SensorDesc
 from .entity import N64Sensor, Node64Entity, setup_discovery
+from .guests import build_guest_sensors
 from .helpers import (
     as_list,
     days_left,
@@ -28,6 +29,7 @@ from .helpers import (
     state_text,
     unix_dt,
 )
+from .interfaces import build_iface_sensors
 
 LATENCY_KEYS = ("last_latency_ms", "last_ms", "latency_ms", "response_ms", "duration_ms", "rtt_ms", "response_time_ms")
 CERT_ATTRS = ("names", "issuer", "not_before", "not_after", "status", "source", "auto_renew", "used_by")
@@ -209,6 +211,8 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
                 unit=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT, precision=1,
                 icon="mdi:harddisk", **dev,
             )
+    yield from build_iface_sensors(c, dev_names)
+    yield from build_guest_sensors(c, dev_names)
 
     # --- Zertifikate --------------------------------------------------
     for cert in as_list(d.get("certs"), "certs"):

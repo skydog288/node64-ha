@@ -8,6 +8,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -31,6 +32,7 @@ class Node64Entity(CoordinatorEntity[Node64Coordinator]):
         group: str = "node",
         sub: str | None = None,
         sub_name: str | None = None,
+        device: DeviceInfo | None = None,
     ) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{uid}"
@@ -39,7 +41,8 @@ class Node64Entity(CoordinatorEntity[Node64Coordinator]):
             key, placeholder = key
             self._attr_translation_placeholders = {"name": placeholder}
         self._attr_translation_key = key
-        self._attr_device_info = coordinator.device_info(group, sub, sub_name)
+        # Eigenes Gerät (z. B. Monitor64-Gast) oder das Gerät der Gruppe
+        self._attr_device_info = device or coordinator.device_info(group, sub, sub_name)
 
     def _safe(self, fn: Callable[[dict], Any] | None) -> Any:
         if fn is None or not self.coordinator.data:
@@ -69,8 +72,9 @@ class N64Sensor(Node64Entity, SensorEntity):
         category: EntityCategory | None = None,
         suggested_unit: str | None = None,
         precision: int | None = None,
+        device: DeviceInfo | None = None,
     ) -> None:
-        super().__init__(coordinator, uid, key, group, sub, sub_name)
+        super().__init__(coordinator, uid, key, group, sub, sub_name, device)
         self._value_fn = value_fn
         self._attrs_fn = attrs_fn
         self._attr_native_unit_of_measurement = unit
@@ -107,8 +111,9 @@ class N64Binary(Node64Entity, BinarySensorEntity):
         sub_name: str | None = None,
         category: EntityCategory | None = None,
         icon: str | None = None,
+        device: DeviceInfo | None = None,
     ) -> None:
-        super().__init__(coordinator, uid, key, group, sub, sub_name)
+        super().__init__(coordinator, uid, key, group, sub, sub_name, device)
         self._value_fn = value_fn
         self._attrs_fn = attrs_fn
         self._attr_device_class = device_class

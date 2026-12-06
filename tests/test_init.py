@@ -78,7 +78,13 @@ async def test_devices(hass: HomeAssistant, fake_api: FakeNode64Api, mock_config
     assert main.sw_version == "1.7.16"
     assert main.manufacturer == "ipv64.net"
     assert main.configuration_url == "http://192.0.2.15:8080"
-    assert all(d.via_device_id == main.id for d in devices if d.id != main.id)
+    # Gäste (VMs, LXCs) hängen an ihrem Monitor64-Host, alle anderen Geräte an der Node
+    guest_prefix = f"{mock_config_entry.entry_id}_guest_"
+    guests = [d for d in devices if any(i.startswith(guest_prefix) for _d, i in d.identifiers)]
+    host = next(d for d in devices if (DOMAIN, f"{mock_config_entry.entry_id}_monitor64_uid-srv") in d.identifiers)
+    assert guests
+    assert all(d.via_device_id == host.id for d in guests)
+    assert all(d.via_device_id == main.id for d in devices if d.id != main.id and d not in guests)
 
     dns = next(d for d in devices if d.name == "Node64 192.0.2.15 DNS64")
     assert dns.sw_version == "1.46.0"  # Version des Moduls

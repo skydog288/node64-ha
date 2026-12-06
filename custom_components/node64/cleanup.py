@@ -7,7 +7,7 @@ Zwei Wege, beide vorsichtig:
   *Form* der uid, nicht über aktuelle Daten – ein Aussetzer der Node kann hier
   nichts löschen.
 * ``StaleEntryCleaner`` (laufend): entfernt Entitäten gelöschter Checks, Hosts,
-  Zertifikate, Proxy-Hosts und Module – erst wenn der Eintrag in
+  Monitor64-Gäste und -Schnittstellen, Zertifikate, Proxy-Hosts und Module – erst wenn der Eintrag in
   ``MISSES_BEFORE_REMOVAL`` frischen Abrufen hintereinander fehlt, und nie, wenn
   die Node eine leere Liste oder einen Fehler liefert.
 """
@@ -23,9 +23,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .const import DOMAIN
+from .const import DETAIL_ERROR, DOMAIN
 from .descriptions import BINARY_SENSORS, HOST_VALUES, SENSORS
+from .guests import DATASET as GUESTS, GUEST_SUFFIXES, current_guest_ids, guest_id, is_guest_ident
 from .helpers import as_list, ident
+from .interfaces import DATASET as IFACES, IFACE_SUFFIXES, current_iface_ids
 
 if TYPE_CHECKING:
     from .coordinator import Node64Coordinator
@@ -60,11 +62,17 @@ class Family:
     dataset: str  # Coordinator-Schlüssel
     list_key: str
     suffixes: tuple[str, ...]  # "" = uid ohne Endung (prefix + id)
+    # Eigene Ermittlung der aktuellen ids (Daten, Fehler) -> ids oder None; sonst über list_key
+    current: Callable[[dict | None, dict[str, str]], set[str] | None] | None = None
 
 
 FAMILIES = (
     Family("check_", "checks", "checks", ("", "_latency", "_run")),
     Family("host_", "monitor_hosts", "hosts", tuple(f"_{s}" for s in ("state", "problem", "disk", *HOST_VALUES))),
+    # uid: guest_<host-uid>/<Dienst-Schlüssel>_<Messwert>, z. B. guest_abc/vm:101_cpu
+    Family("guest_", GUESTS, "", GUEST_SUFFIXES, current=current_guest_ids),
+    # uid: iface_<host-uid>/<Dienst-Schlüssel>_<Messwert>, z. B. iface_abc/if:nic0_in
+    Family("iface_", IFACES, "", IFACE_SUFFIXES, current=current_iface_ids),
     Family("cert_", "certs", "certs", ("_days", "_expires", "_expiring", "_renew")),
     Family("proxy_", "cdn64_hosts", "hosts", ("",)),
     Family("module_", "modules", "modules", ("_running", "_problem", "_switch")),
@@ -140,6 +148,8 @@ class StaleEntryCleaner:
     def _current_ids(self, fam: Family) -> set[str] | None:
         """ids der Objekte im aktuellen Abruf; None = Daten nicht frisch oder leer."""
         c = self.coordinator
+        if fam.current is not None:
+            return fam.current(c.data, c.errors)
         data = (c.data or {}).get(fam.dataset)
         if data is None or fam.dataset in c.errors:
             return None
@@ -179,7 +189,7 @@ class StaleEntryCleaner:
         if removed:
             eid = self.entry.entry_id
             _remove_empty_devices(
-                self.hass, self.entry, lambda i: i.startswith(f"{eid}_monitor64_")
+                self.hass, self.entry, lambda i: i.startswith(f"{eid}_monitor64_") or is_guest_ident(eid, i)
             )
 
 
@@ -191,3 +201,18 @@ def host_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, dev
         return False
     current = {ident(h) for h in as_list((coordinator.data or {}).get("monitor_hosts"), "hosts")}
     return not (host_ids & current)
+
+
+def guest_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, device: dr.DeviceEntry) -> bool:
+    """True, wenn das Gerät ein Monitor64-Gast ist, den die Node sicher nicht mehr liefert."""
+    prefix = f"{entry.entry_id}_guest_"
+    ids = {i.removeprefix(prefix) for d, i in device.identifiers if d == DOMAIN and i.startswith(prefix)}
+    if not ids:
+        return False
+    data = coordinator.data or {}
+    if data.get("monitor_hosts") is None or "monitor_hosts" in coordinator.errors:
+        return False
+    if any(k.startswith(f"{DETAIL_ERROR}:") for k in coordinator.errors):
+        return False  # Details eines Hosts fehlen gerade – lieber nichts erlauben
+    current = {guest_id(hid, g["key"]) for hid, items in (data.get(GUESTS) or {}).items() for g in items}
+    return not (ids & current)

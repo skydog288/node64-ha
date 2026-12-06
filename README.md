@@ -48,6 +48,8 @@ Antwortet unter der neuen Adresse eine andere Node, wird das abgelehnt.
 Unter *Konfigurieren*:
 - **Abfrageintervall** (Standard 60 s). Die Node begrenzt Anfragen je IP – nicht unter 15 s gehen.
 - **Schreibende API-Aufrufe erlauben** (Standard aus) – siehe `node64.api_call`.
+- **Monitor64: VMs und LXC-Container als Geräte** (Standard an) – siehe unten.
+- **Monitor64: Docker-Container als Geräte** (Standard aus) – ein Docker-Host kann viele Geräte ergeben.
 
 ## Was du bekommst
 
@@ -59,6 +61,8 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | Node64 (Haupt) | Version, API erreichbar, Laufzeit, Startzeit, freier Speicher, Abgleich mit dem ipv64-Hub, je Modul „läuft“/„Fehler“ + **Schalter**, Button „Daten aktualisieren“ |
 | Healthchecks | je Check ein Binärsensor (up/down, pausiert = unbekannt) + Antwortzeit + Button „jetzt prüfen“; Zähler gesamt/gestört/ok, „irgendein Check gestört“, offene Störungen |
 | Monitor64 | je Host ein eigenes Gerät (erkannt über die uid) mit Zustand, Problem, CPU/RAM/Festplatte in %, Dienste, Probleme; Übersicht (Dienste je Zustand, offene/unquittierte Probleme) |
+| Monitor64-Proxmox-Hosts | zusätzlich am Host-Gerät je Netzwerk-Schnittstelle (z. B. `nic0`, `vmbr0`) eingehend/ausgehend in Mbit/s; deaktiviert: Auslastung in % |
+| Monitor64-Gäste | je VM, LXC und (optional) Docker-Container ein eigenes Gerät unter seinem Host: Zustand, läuft, CPU und RAM in %, Netzwerk ein/aus; deaktiviert: RAM belegt, Lesen/Schreiben, Neustarts |
 | DNS64 | Anfragen, blockiert, Cache, Clients, Upstream-Antwortzeit, Domains in Blocklisten, „Filter pausiert“, Router |
 | DynDNS64 | IPv4/IPv6-Adresse, letzte Änderung, Updates (24 h), „ohne Route“ |
 | PROXY64 | Proxy-Hosts (Zahl + Erreichbarkeit je Host), Köder, Honeypot-Sperren, CDN-Kontingent |
@@ -69,6 +73,18 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 Selten gebrauchte Werte sind anfangs deaktiviert und unter *Entitäten* einschaltbar.
 Ausgeschaltete Module (die Node antwortet mit 404) werden übersprungen und regelmäßig neu geprüft.
 Neue Checks/Hosts/Zertifikate erscheinen automatisch.
+
+### Monitor64-Gäste
+
+VMs, LXCs und Docker-Container liefert die Node nicht in der Host-Liste, sondern als Dienste mit
+`guest: true` in `/api/monitor64/hosts/{uid}`. Die Integration fragt diesen Endpunkt bei jedem Abruf
+für Proxmox- und Docker-Hosts ab sowie für alle Hosts, bei denen sie schon Gäste gefunden hat. Alle
+30 Abrufe (und beim Start) prüft sie alle Hosts einmal. Fällt die Abfrage eines Hosts aus, bleibt der
+letzte Stand stehen.
+
+Aus demselben Endpunkt kommen die Netzwerk-Schnittstellen von Proxmox-Hosts. Sie werden immer
+abgefragt, auch wenn die Gäste ausgeschaltet sind. Switches und Router bekommen keine
+Schnittstellen-Sensoren, weil sie oft Dutzende Ports haben.
 
 ## Aktionen
 
@@ -101,10 +117,11 @@ Beim ersten Start von 0.2.0 werden bestehende Entitäten übernommen – **die e
 
 ### Aufräumen im laufenden Betrieb
 
-Löschst du auf der Node einen Check, Monitor64-Host, ein Zertifikat oder einen Proxy-Host, verschwinden
-die zugehörigen Entitäten (und beim Host das Gerät) automatisch – aber erst, wenn der Eintrag in **drei
+Löschst du auf der Node einen Check, Monitor64-Host, -Gast oder eine Schnittstelle, ein Zertifikat oder einen Proxy-Host,
+verschwinden die zugehörigen Entitäten (und bei Host und Gast das Gerät) automatisch – aber erst, wenn der Eintrag in **drei
 Abrufen hintereinander** fehlt. Liefert die Node eine leere Liste, einen Fehler oder ist sie nicht
-erreichbar, wird nichts gelöscht. Monitor64-Hosts, die es nicht mehr gibt, lassen sich außerdem direkt
+erreichbar, wird nichts gelöscht. Schaltest du die Gäste in den Optionen aus, verschwinden ihre Geräte
+auf dieselbe Weise. Monitor64-Hosts und -Gäste, die es nicht mehr gibt, lassen sich außerdem direkt
 über *Gerät löschen* entfernen.
 
 ## Automatische Erkennung (Zeroconf)

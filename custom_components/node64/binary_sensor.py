@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .coordinator import Node64Coordinator
 from .descriptions import BINARY_SENSORS
 from .entity import N64Binary, Node64Entity, setup_discovery
+from .guests import build_guest_binary_sensors
 from .helpers import (
     as_list,
     days_left,
@@ -128,6 +129,7 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             device_class=BinarySensorDeviceClass.PROBLEM,
             sub=hid, sub_name=dev_names[hid],
         )
+    yield from build_guest_binary_sensors(c, dev_names)
 
     # --- Zertifikate --------------------------------------------------
     for cert in as_list(d.get("certs"), "certs"):

@@ -9,11 +9,15 @@ CONF_SSL = "ssl"
 CONF_VERIFY_SSL = "verify_ssl"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_ALLOW_WRITE = "allow_write"  # schreibende Aufrufe über node64.api_call
+CONF_MONITOR_GUESTS = "monitor_guests"  # VMs und LXCs als Geräte
+CONF_MONITOR_CONTAINERS = "monitor_containers"  # Docker-Container als Geräte
 
 DEFAULT_PORT = 8080
 DEFAULT_SCAN_INTERVAL = 60
 MIN_SCAN_INTERVAL = 15
 MAX_SCAN_INTERVAL = 900
+DEFAULT_MONITOR_GUESTS = True
+DEFAULT_MONITOR_CONTAINERS = False
 
 # Name im Coordinator -> Pfad der lokalen Node64-API
 ENDPOINTS: dict[str, str] = {
@@ -32,6 +36,12 @@ ENDPOINTS: dict[str, str] = {
     "cdn64_stats": "/api/cdn64/stats",
 }
 METRICS_PATH = "/api/metrics"
+# Host mit Diensten (darunter die Gäste); {uid} wird URL-kodiert eingesetzt
+MONITOR_HOST_PATH = "/api/monitor64/hosts/{uid}"
+# Alle n Zyklen werden alle Hosts auf Gäste geprüft, sonst nur bekannte Gast-Hosts
+GUEST_PROBE_EVERY = 30
+# Fehler beim Abruf der Details eines Hosts: errors["monitor_host_detail:<uid>"]
+DETAIL_ERROR = "monitor_host_detail"
 
 # Endpunkte, die sich langsam ändern oder teuer sind: Name -> (Pfad, Mindestabstand in Sekunden)
 SLOW_ENDPOINTS: dict[str, tuple[str, int]] = {
