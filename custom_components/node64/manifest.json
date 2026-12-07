@@ -1,6 +1,10 @@
 {
   "domain": "node64",
   "name": "Node64",
+  "categories": [
+    "computers_network.monitoring",
+    "computers_network.routers_network"
+  ],
   "codeowners": [
     "@skydog288"
   ],
