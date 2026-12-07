@@ -200,7 +200,9 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return Node64OptionsFlow()
 
 
-class Node64OptionsFlow(config_entries.OptionsFlow):
+class Node64OptionsFlow(config_entries.OptionsFlowWithReload):
+    """Optionen; HA lädt den Eintrag nach dem Speichern selbst neu."""
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
             return self.async_create_entry(data=user_input)

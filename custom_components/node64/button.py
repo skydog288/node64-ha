@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from urllib.parse import quote
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
@@ -30,14 +31,14 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
         if token:
             yield ApiButton(
                 c, f"check_{token}_run", ("check_run", label(chk)), "healthchecks",
-                f"/api/checks/{token}/run", None, None, "mdi:play-circle",
+                f"/api/checks/{quote(str(token), safe='')}/run", None, None, "mdi:play-circle",
             )
     for cert in as_list(c.data.get("certs"), "certs"):
         cid = ident(cert)
         if cid and cert.get("id") is not None:
             yield ApiButton(
                 c, f"cert_{cid}_renew", ("cert_renew", label(cert)), "certs",
-                f"/api/certs/{cert['id']}/renew", None, EntityCategory.CONFIG, "mdi:certificate",
+                f"/api/certs/{quote(str(cert['id']), safe='')}/renew", None, EntityCategory.CONFIG, "mdi:certificate",
             )
 
 

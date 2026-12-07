@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import posixpath
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -70,11 +70,13 @@ def get_coordinator(hass: HomeAssistant, call: ServiceCall) -> Node64Coordinator
 def clean_path(path: str) -> str:
     """Pfad prüfen und normalisieren: nur /api/…, keine Umwege über ../ oder andere Hosts."""
     parts = urlsplit(path)
-    if parts.scheme or parts.netloc or "\\" in path:
+    # Kodierte Zeichen (%2e%2e = "..") auflösen: aiohttp/yarl tut es beim Senden auch
+    decoded = unquote(parts.path)
+    if parts.scheme or parts.netloc or "\\" in decoded:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_not_relative")
-    if ".." in parts.path.split("/"):
+    if ".." in decoded.split("/"):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_dotdot")
-    norm = posixpath.normpath(parts.path)
+    norm = posixpath.normpath(decoded)
     if not norm.startswith("/api/"):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_not_api")
     return norm + (f"?{parts.query}" if parts.query else "")

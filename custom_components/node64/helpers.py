@@ -51,6 +51,19 @@ def ident(item: dict) -> str | None:
     return None if v is None else str(v)
 
 
+def module_name(mod: dict) -> str | None:
+    """Kennung eines Node64-Moduls (Name zuerst) – für uids, Abfragen und das Aufräumen."""
+    v = first(mod, "name", "id", "_key")
+    return None if v is None else str(v)
+
+
+def find_module(data: dict | None, name: str) -> dict | None:
+    for mod in as_list((data or {}).get("modules"), "modules"):
+        if module_name(mod) == name:
+            return mod
+    return None
+
+
 def label(item: dict) -> str:
     v = first(item, "name", "title", "label", "hostname", "host", "domain", "domains", "names", "id", "token", "_key")
     if isinstance(v, list):

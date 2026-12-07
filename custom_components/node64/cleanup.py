@@ -26,7 +26,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from .const import DETAIL_ERROR, DOMAIN
 from .descriptions import BINARY_SENSORS, HOST_VALUES, SENSORS
 from .guests import DATASET as GUESTS, GUEST_SUFFIXES, current_guest_ids, guest_id, is_guest_ident
-from .helpers import as_list, ident
+from .helpers import as_list, ident, module_name
 from .interfaces import DATASET as IFACES, IFACE_SUFFIXES, current_iface_ids
 
 if TYPE_CHECKING:
@@ -64,6 +64,8 @@ class Family:
     suffixes: tuple[str, ...]  # "" = uid ohne Endung (prefix + id)
     # Eigene Ermittlung der aktuellen ids (Daten, Fehler) -> ids oder None; sonst über list_key
     current: Callable[[dict | None, dict[str, str]], set[str] | None] | None = None
+    # Kennung eines Objekts der Liste; muss zu den uids der Entitäten passen
+    ident_fn: Callable[[dict], str | None] = ident
 
 
 FAMILIES = (
@@ -75,7 +77,7 @@ FAMILIES = (
     Family("iface_", IFACES, "", IFACE_SUFFIXES, current=current_iface_ids),
     Family("cert_", "certs", "certs", ("_days", "_expires", "_expiring", "_renew")),
     Family("proxy_", "cdn64_hosts", "hosts", ("",)),
-    Family("module_", "modules", "modules", ("_running", "_problem", "_switch")),
+    Family("module_", "modules", "modules", ("_running", "_problem", "_switch"), ident_fn=module_name),
 )
 
 
@@ -153,7 +155,7 @@ class StaleEntryCleaner:
         data = (c.data or {}).get(fam.dataset)
         if data is None or fam.dataset in c.errors:
             return None
-        ids = {i for i in (ident(x) for x in as_list(data, fam.list_key)) if i}
+        ids = {i for i in (fam.ident_fn(x) for x in as_list(data, fam.list_key)) if i}
         return ids or None
 
     @callback

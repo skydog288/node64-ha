@@ -17,6 +17,7 @@ from .descriptions import HOST_VALUES, SENSORS, SensorDesc
 from .entity import N64Sensor, Node64Entity, setup_discovery
 from .guests import build_guest_sensors
 from .helpers import (
+    EXPIRY_KEYS,
     as_list,
     days_left,
     find,
@@ -231,7 +232,7 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
         )
         yield N64Sensor(
             c, f"cert_{cid}_expires", ("cert_expires", label(cert)), "certs",
-            lambda data, f=_cert: parse_dt(first(f(data) or {}, "not_after", "expires", "expires_at", "valid_until")),
+            lambda data, f=_cert: parse_dt(first(f(data) or {}, *EXPIRY_KEYS)),
             device_class=SensorDeviceClass.TIMESTAMP, icon="mdi:calendar-alert",
         )
 

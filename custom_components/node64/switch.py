@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import Any
+from urllib.parse import quote
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
@@ -15,7 +16,7 @@ from .api import Node64Error
 from .const import DOMAIN
 from .coordinator import Node64Coordinator
 from .entity import Node64Entity, setup_discovery
-from .helpers import as_list, find, first
+from .helpers import as_list, find_module, module_name
 
 
 async def async_setup_entry(
@@ -26,9 +27,9 @@ async def async_setup_entry(
 
 def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
     for mod in as_list(c.data.get("modules"), "modules"):
-        name = first(mod, "name", "id", "_key")
+        name = module_name(mod)
         if name and isinstance(mod.get("enabled"), bool):
-            yield ModuleSwitch(c, str(name))
+            yield ModuleSwitch(c, name)
 
 
 class ModuleSwitch(Node64Entity, SwitchEntity):
@@ -41,12 +42,12 @@ class ModuleSwitch(Node64Entity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        m = find(self.coordinator.data, "modules", self._module, "modules")
+        m = find_module(self.coordinator.data, self._module)
         return m.get("enabled") if m else None
 
     async def _set(self, action: str) -> None:
         try:
-            await self.coordinator.api.post(f"/api/modules/{self._module}/{action}")
+            await self.coordinator.api.post(f"/api/modules/{quote(self._module, safe='')}/{action}")
         except Node64Error as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="module_error",

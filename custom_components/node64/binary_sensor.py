@@ -17,10 +17,12 @@ from .helpers import (
     as_list,
     days_left,
     find,
+    find_module,
     first,
     get_path,
     ident,
     label,
+    module_name,
     state_ok,
     state_text,
 )
@@ -62,10 +64,9 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
 
     # --- Module -------------------------------------------------------
     for mod in as_list(d.get("modules"), "modules"):
-        name = first(mod, "name", "id", "_key")
+        name = module_name(mod)
         if not name:
             continue
-        name = str(name)
         yield N64Binary(
             c, f"module_{name}_running", ("module_running", name), "node",
             lambda data, n=name: _module_running(data, n),
@@ -155,7 +156,7 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
 
 
 def _module(data: dict, name: str) -> dict:
-    return find(data, "modules", name, "modules") or {}
+    return find_module(data, name) or {}
 
 
 def _module_running(data: dict, name: str) -> bool | None:

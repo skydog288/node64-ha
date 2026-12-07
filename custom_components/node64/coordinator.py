@@ -38,7 +38,7 @@ from .const import (
     SLOW_ENDPOINTS,
 )
 from .guests import DATASET as GUESTS, guest_services, hosts_to_poll
-from .helpers import as_list, first, ident, parse_prometheus
+from .helpers import as_list, find_module, first, ident, parse_prometheus
 from .interfaces import DATASET as IFACES, IFACE_HOST_KINDS, iface_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -191,10 +191,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         return str(v) if v is not None else None
 
     def _module(self, module: str) -> dict:
-        for m in as_list((self.data or {}).get("modules"), "modules"):
-            if m.get("name") == module:
-                return m
-        return {}
+        return find_module(self.data, module) or {}
 
     def module_version(self, module: str) -> str | None:
         v = self._module(module).get("version")

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -75,7 +75,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     cleaner = StaleEntryCleaner(hass, entry, coordinator)
     entry.async_on_unload(coordinator.async_add_listener(cleaner.async_check))
-    entry.async_on_unload(entry.add_update_listener(_options_updated))
     return True
 
 
@@ -83,12 +82,15 @@ async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry
 ) -> bool:
     """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts und -Gäste, die die Node nicht mehr kennt."""
+    if entry.state is not ConfigEntryState.LOADED:
+        return False  # ohne aktuelle Daten lässt sich nicht entscheiden
     coordinator = entry.runtime_data
-    return host_device_is_stale(coordinator, entry, device) or guest_device_is_stale(coordinator, entry, device)
-
-
-async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+    if not (host_device_is_stale(coordinator, entry, device) or guest_device_is_stale(coordinator, entry, device)):
+        return False
+    # HA löscht gleich die Entitäten des Geräts; taucht es wieder auf, sollen sie neu entstehen
+    for ent in er.async_entries_for_device(er.async_get(hass), device.id, include_disabled_entities=True):
+        coordinator.known_uids.discard(ent.unique_id)
+    return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
