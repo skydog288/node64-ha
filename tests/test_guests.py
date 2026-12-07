@@ -319,3 +319,12 @@ async def test_deleted_proxmox_host_removes_guests_and_interfaces(
     assert _eid(hass, e, "sensor", f"guest_{VM}_cpu") is None
     assert _device(hass, e, f"guest_{VM}") is None
     assert _device(hass, e, "monitor64_uid-srv") is None
+
+
+async def test_no_deprecated_via_device(
+    hass: HomeAssistant, fake_api: FakeNode64Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Untergeräte verweisen per via_device_id auf ihr Elterngerät (via_device endet mit HA 2027.8)."""
+    with caplog.at_level("WARNING", logger="homeassistant.helpers.frame"):
+        await _setup(hass, _entry(**{CONF_MONITOR_GUESTS: True, CONF_MONITOR_CONTAINERS: True}))
+    assert "via_device" not in caplog.text

@@ -10,6 +10,7 @@ from urllib.parse import quote
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -202,6 +203,12 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         path = self._module(module).get("path")
         return f"{self.api.base_url}{path}" if isinstance(path, str) and path.startswith("/") else self.api.base_url
 
+    def node_device_id(self) -> str | None:
+        """Registry-ID des Hauptgeräts (legt async_setup_entry vor den Plattformen an)."""
+        eid = self.entry.entry_id
+        device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, eid), eid)
+        return device.id if device else None
+
     def device_info(self, group: str = "node", sub: str | None = None, sub_name: str | None = None) -> DeviceInfo:
         eid = self.entry.entry_id
         if group == "node" and sub is None:
@@ -222,12 +229,13 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             if sub_name
             else {"translation_key": group, "translation_placeholders": {"title": self.entry.title}}
         )
+        parent: dict[str, Any] = {"via_device_id": node} if (node := self.node_device_id()) else {}
         return DeviceInfo(
             identifiers={(DOMAIN, ident)},
             **naming,
+            **parent,
             manufacturer="ipv64.net",
             model=f"Node64 {GROUP_NAMES.get(group, group)}".strip(),
             sw_version=self.module_version(module) if module and sub is None else None,
             configuration_url=self.module_url(module) if module else self.api.base_url,
-            via_device=(DOMAIN, eid),
         )

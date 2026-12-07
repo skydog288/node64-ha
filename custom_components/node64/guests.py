@@ -141,7 +141,8 @@ def current_guest_ids(data: dict | None, errors: dict[str, str]) -> set[str] | N
     return {guest_id(hid, g["key"]) for hid, items in guests.items() for g in items}
 
 
-def guest_device_info(c: Node64Coordinator, hid: str, guest: dict) -> DeviceInfo:
+def guest_device_info(c: Node64Coordinator, hid: str, guest: dict, host_device_id: str) -> DeviceInfo:
+    """Gerät eines Gasts unter seinem Host (Registry-ID des Host-Geräts)."""
     eid = c.entry.entry_id
     kind = str(guest.get("kind") or "")
     return DeviceInfo(
@@ -150,7 +151,7 @@ def guest_device_info(c: Node64Coordinator, hid: str, guest: dict) -> DeviceInfo
         manufacturer="ipv64.net",
         model=f"Monitor64 {MODELS.get(kind, kind.upper() or 'Gast')}",
         configuration_url=c.module_url("monitor64"),
-        via_device=(DOMAIN, f"{eid}_monitor64_{hid}"),
+        via_device_id=host_device_id,
     )
 
 
@@ -228,11 +229,11 @@ def _guests(c: Node64Coordinator, host_names: dict[str, str]) -> Iterable[tuple[
         if hid not in host_names or not items:
             continue
         # Das Host-Gerät muss existieren, bevor ein Gast darauf verweist
-        dev_reg.async_get_or_create(
+        host = dev_reg.async_get_or_create(
             config_entry_id=c.entry.entry_id, **c.device_info("monitor64", hid, host_names[hid])
         )
         for guest in items:
-            yield hid, guest, guest_device_info(c, hid, guest)
+            yield hid, guest, guest_device_info(c, hid, guest, host.id)
 
 
 def _attrs(guest: dict | None) -> dict | None:
