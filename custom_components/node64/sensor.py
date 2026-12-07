@@ -31,6 +31,7 @@ from .helpers import (
     unix_dt,
 )
 from .interfaces import build_iface_sensors
+from .tiles import DISK, build_tile_sensors
 
 LATENCY_KEYS = ("last_latency_ms", "last_ms", "latency_ms", "response_ms", "duration_ms", "rtt_ms", "response_time_ms")
 CERT_ATTRS = ("names", "issuer", "not_before", "not_after", "status", "source", "auto_renew", "used_by")
@@ -107,6 +108,15 @@ def _meter(host: dict | None, meter: str) -> float | None:
         if isinstance(m, dict) and m.get("label") == meter and isinstance(m.get("value"), (int, float)):
             return m["value"]
     return None
+
+
+def host_disk(data: dict, hid: str) -> float | None:
+    """Datenträger in %: Balken der Host-Liste, sonst aus den Host-Details (Hosts mit Kachelwerten)."""
+    host = find(data, "monitor_hosts", hid, "hosts")
+    if (v := _meter(host, "disk")) is not None:
+        return v
+    v = ((data.get(DISK) or {}).get(hid))
+    return v if isinstance(v, (int, float)) else None
 
 
 def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
@@ -205,14 +215,15 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
                 unit=unit, state_class=SensorStateClass.MEASUREMENT, enabled=enabled,
                 precision=1 if unit == PERCENTAGE else None, **dev,
             )
-        if _meter(host, "disk") is not None:
+        if host_disk(d, hid) is not None:
             yield N64Sensor(
                 c, f"host_{hid}_disk", "host_disk", "monitor64",
-                lambda data, h=_host: _meter(h(data), "disk"),
+                lambda data, hid=hid: host_disk(data, hid),
                 unit=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT, precision=1,
                 icon="mdi:harddisk", **dev,
             )
     yield from build_iface_sensors(c, dev_names)
+    yield from build_tile_sensors(c, dev_names)
     yield from build_guest_sensors(c, dev_names)
 
     # --- Zertifikate --------------------------------------------------

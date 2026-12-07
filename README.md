@@ -67,6 +67,7 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | Healthchecks | je Check ein Binärsensor (up/down, pausiert = unbekannt) + Antwortzeit + Button „jetzt prüfen“; Zähler gesamt/gestört/ok, „irgendein Check gestört“, offene Störungen |
 | Monitor64 | je Host ein eigenes Gerät (erkannt über die uid) mit Zustand, Problem, CPU/RAM/Festplatte in %, Dienste, Probleme; Übersicht (Dienste je Zustand, offene/unquittierte Probleme) |
 | Monitor64-Proxmox-Hosts | zusätzlich am Host-Gerät je Netzwerk-Schnittstelle (z. B. `nic0`, `vmbr0`) eingehend/ausgehend in Mbit/s; deaktiviert: Auslastung in % |
+| Monitor64-Kachelwerte | je Dienst, den du in Monitor64 auf die Kachel eines Hosts gelegt hast (z. B. Toner), ein Sensor am Host-Gerät |
 | Monitor64-Gäste | je VM, LXC und (optional) Docker-Container ein eigenes Gerät unter seinem Host: Zustand, läuft, CPU und RAM in %, Netzwerk ein/aus; deaktiviert: RAM belegt, Lesen/Schreiben, Neustarts |
 | DNS64 | Anfragen, blockiert, Cache, Clients, Upstream-Antwortzeit, Domains in Blocklisten, „Filter pausiert“, Router |
 | DynDNS64 | IPv4/IPv6-Adresse, letzte Änderung, Updates (24 h), „ohne Route“ |
@@ -90,6 +91,14 @@ letzte Stand stehen.
 Aus demselben Endpunkt kommen die Netzwerk-Schnittstellen von Proxmox-Hosts. Sie werden immer
 abgefragt, auch wenn die Gäste ausgeschaltet sind. Switches und Router bekommen keine
 Schnittstellen-Sensoren, weil sie oft Dutzende Ports haben.
+
+### Kachelwerte (ab Node64 1.7.16)
+
+In Monitor64 lassen sich Dienste eines Hosts auf seine Kachel legen (z. B. Toner, Füllstand). Für
+solche Hosts liefert die Host-Liste nur noch diese Werte und keinen Datenträger-Balken mehr. Die
+Integration fragt deren Details deshalb bei jedem Abruf ab: Jeder Kachelwert wird ein Sensor am
+Host-Gerät (mit dem Messwert, den die Node für die Kachel wählt), und die Festplatte in % bildet sie
+wie die Node aus dem vollsten Datenträger.
 
 ## Aktionen
 

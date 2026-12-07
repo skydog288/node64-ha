@@ -248,9 +248,11 @@ def hosts_to_poll(
 ) -> list[str]:
     """Hosts, deren Details abgefragt werden.
 
-    Proxmox-Hosts immer (Netzwerk-Schnittstellen), Docker-Hosts mit Containern, bekannte
-    Gast-Hosts; beim Prüflauf alle – solange Gäste überhaupt gewünscht sind.
+    Proxmox-Hosts immer (Netzwerk-Schnittstellen), Hosts mit Kachelwerten immer (Kachel,
+    Datenträger), Docker-Hosts mit Containern, bekannte Gast-Hosts; beim Prüflauf alle –
+    solange Gäste überhaupt gewünscht sind.
     """
+    from .tiles import has_tiles  # spät: tiles -> guests
     any_guests = guests or containers
     out = []
     for host in as_list(hosts_data, "hosts"):
@@ -260,6 +262,7 @@ def hosts_to_poll(
         kind = host.get("kind")
         if (
             kind == "pve"
+            or has_tiles(host)
             or (kind == "docker" and containers)
             or (any_guests and (probe or hid in known))
         ):

@@ -7,7 +7,7 @@ Zwei Wege, beide vorsichtig:
   *Form* der uid, nicht über aktuelle Daten – ein Aussetzer der Node kann hier
   nichts löschen.
 * ``StaleEntryCleaner`` (laufend): entfernt Entitäten gelöschter Checks, Hosts,
-  Monitor64-Gäste und -Schnittstellen, Zertifikate, Proxy-Hosts und Module – erst wenn der Eintrag in
+  Monitor64-Gäste, -Schnittstellen und -Kachelwerte, Zertifikate, Proxy-Hosts und Module – erst wenn der Eintrag in
   ``MISSES_BEFORE_REMOVAL`` frischen Abrufen hintereinander fehlt, und nie, wenn
   die Node eine leere Liste oder einen Fehler liefert.
 """
@@ -28,6 +28,7 @@ from .descriptions import BINARY_SENSORS, HOST_VALUES, SENSORS
 from .guests import DATASET as GUESTS, GUEST_SUFFIXES, current_guest_ids, guest_id, is_guest_ident
 from .helpers import as_list, ident, module_name
 from .interfaces import DATASET as IFACES, IFACE_SUFFIXES, current_iface_ids
+from .tiles import DATASET as TILES, current_tile_ids
 
 if TYPE_CHECKING:
     from .coordinator import Node64Coordinator
@@ -75,6 +76,8 @@ FAMILIES = (
     Family("guest_", GUESTS, "", GUEST_SUFFIXES, current=current_guest_ids),
     # uid: iface_<host-uid>/<Dienst-Schlüssel>_<Messwert>, z. B. iface_abc/if:nic0_in
     Family("iface_", IFACES, "", IFACE_SUFFIXES, current=current_iface_ids),
+    # uid: tile_<host-uid>/<Dienst-Schlüssel>, z. B. tile_abc/printer:toner
+    Family("tile_", TILES, "", ("",), current=current_tile_ids),
     Family("cert_", "certs", "certs", ("_days", "_expires", "_expiring", "_renew")),
     Family("proxy_", "cdn64_hosts", "hosts", ("",)),
     Family("module_", "modules", "modules", ("_running", "_problem", "_switch"), ident_fn=module_name),

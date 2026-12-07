@@ -41,6 +41,7 @@ from .const import (
 from .guests import DATASET as GUESTS, guest_services, hosts_to_poll
 from .helpers import as_list, find_module, first, ident, parse_prometheus
 from .interfaces import DATASET as IFACES, IFACE_HOST_KINDS, iface_services
+from .tiles import DATASET as TILES, DISK, disk_from_detail, tile_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -126,7 +127,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if name in SLOW_ENDPOINTS:
                     self._slow_due[name] = now + SLOW_ENDPOINTS[name][1]
 
-        data[GUESTS], data[IFACES] = await self._update_host_details(data, old, errors)
+        data.update(await self._update_host_details(data, old, errors))
 
         for name in self._missing:
             self.raw.pop(name, None)
@@ -136,8 +137,8 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _update_host_details(
         self, data: dict[str, Any], old: dict[str, Any], errors: dict[str, str]
-    ) -> tuple[dict[str, list] | None, dict[str, list]]:
-        """Details der Monitor64-Hosts: (Gäste je Host, Netzwerk-Schnittstellen je Proxmox-Host).
+    ) -> dict[str, Any]:
+        """Details der Monitor64-Hosts: Gäste, Netzwerk-Schnittstellen (Proxmox), Kachelwerte und Datenträger.
 
         Gäste sind None, wenn sie in den Optionen ganz ausgeschaltet sind.
         """
@@ -146,9 +147,8 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         containers = opts.get(CONF_MONITOR_CONTAINERS, DEFAULT_MONITOR_CONTAINERS)
         want_guests = guests or containers
         if data.get("monitor_hosts") is None:
-            return (None if not want_guests else {}), {}
-        old_guests: dict[str, list] = old.get(GUESTS) or {}
-        old_ifaces: dict[str, list] = old.get(IFACES) or {}
+            return {GUESTS: None if not want_guests else {}, IFACES: {}, TILES: {}, DISK: {}}
+        old_sets = {name: old.get(name) or {} for name in (GUESTS, IFACES, TILES, DISK)}
         kinds = {ident(h): h.get("kind") for h in as_list(data["monitor_hosts"], "hosts")}
         probe = self._cycle % GUEST_PROBE_EVERY == 1
         hids = hosts_to_poll(data["monitor_hosts"], self._guest_hosts, probe, guests, containers)
@@ -156,8 +156,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             *(self._fetch(GUESTS, MONITOR_HOST_PATH.format(uid=quote(h, safe=""))) for h in hids),
             return_exceptions=True,
         )
-        out_guests: dict[str, list] = {}
-        out_ifaces: dict[str, list] = {}
+        out: dict[str, dict[str, Any]] = {GUESTS: {}, IFACES: {}, TILES: {}, DISK: {}}
         for hid, res in zip(hids, results, strict=True):
             if isinstance(res, Node64AuthError):
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from res
@@ -167,20 +166,23 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             if isinstance(res, BaseException):
                 errors[f"{DETAIL_ERROR}:{hid}"] = f"{type(res).__name__}: {res}"
                 # letzten Stand behalten
-                if hid in old_guests:
-                    out_guests[hid] = old_guests[hid]
-                if hid in old_ifaces:
-                    out_ifaces[hid] = old_ifaces[hid]
+                for name, old_set in old_sets.items():
+                    if hid in old_set:
+                        out[name][hid] = old_set[hid]
                 continue
             if kinds.get(hid) in IFACE_HOST_KINDS and (ifaces := iface_services(res)):
-                out_ifaces[hid] = ifaces
+                out[IFACES][hid] = ifaces
+            if tiles := tile_services(res):
+                out[TILES][hid] = tiles
+            if (disk := disk_from_detail(res)) is not None:
+                out[DISK][hid] = disk
             items = guest_services(res, guests, containers) if want_guests else []
             if items:
-                out_guests[hid] = items
+                out[GUESTS][hid] = items
                 self._guest_hosts.add(hid)
             else:
                 self._guest_hosts.discard(hid)
-        return (out_guests if want_guests else None), out_ifaces
+        return {**out, GUESTS: out[GUESTS] if want_guests else None}
 
     def node_version(self) -> str | None:
         d = self.data or {}

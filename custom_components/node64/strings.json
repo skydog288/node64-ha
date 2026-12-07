@@ -320,6 +320,9 @@
       "host_state": {
         "name": "State"
       },
+      "host_tile": {
+        "name": "{name}"
+      },
       "host_vanished": {
         "name": "Vanished services"
       },
