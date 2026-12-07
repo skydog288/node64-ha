@@ -11,6 +11,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_ALLOW_WRITE = "allow_write"  # schreibende Aufrufe über node64.api_call
 CONF_MONITOR_GUESTS = "monitor_guests"  # VMs und LXCs als Geräte
 CONF_MONITOR_CONTAINERS = "monitor_containers"  # Docker-Container als Geräte
+CONF_INHERIT_AREA = "inherit_area"  # neue Geräte erben Bereich und Labels (areas.py)
 
 DEFAULT_PORT = 8080
 DEFAULT_SCAN_INTERVAL = 60
@@ -18,6 +19,7 @@ MIN_SCAN_INTERVAL = 15
 MAX_SCAN_INTERVAL = 900
 DEFAULT_MONITOR_GUESTS = True
 DEFAULT_MONITOR_CONTAINERS = False
+DEFAULT_INHERIT_AREA = False
 
 # Name im Coordinator -> Pfad der lokalen Node64-API
 ENDPOINTS: dict[str, str] = {

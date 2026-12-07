@@ -16,11 +16,13 @@ from .api import Node64Api, Node64AuthError, Node64ConnectionError, Node64Error
 from .const import (
     CONF_ALLOW_WRITE,
     CONF_API_KEY,
+    CONF_INHERIT_AREA,
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_GUESTS,
     CONF_SCAN_INTERVAL,
     CONF_SSL,
     CONF_VERIFY_SSL,
+    DEFAULT_INHERIT_AREA,
     DEFAULT_MONITOR_CONTAINERS,
     DEFAULT_MONITOR_GUESTS,
     DEFAULT_PORT,
@@ -219,6 +221,7 @@ class Node64OptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Required(
                     CONF_MONITOR_CONTAINERS, default=opts.get(CONF_MONITOR_CONTAINERS, DEFAULT_MONITOR_CONTAINERS)
                 ): bool,
+                vol.Required(CONF_INHERIT_AREA, default=opts.get(CONF_INHERIT_AREA, DEFAULT_INHERIT_AREA)): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

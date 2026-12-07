@@ -12,8 +12,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import Node64Api
+from .areas import async_setup_inheritance
 from .cleanup import StaleEntryCleaner, guest_device_is_stale, host_device_is_stale
-from .const import CONF_API_KEY, CONF_SSL, CONF_VERIFY_SSL, DOMAIN
+from .const import CONF_API_KEY, CONF_INHERIT_AREA, CONF_SSL, CONF_VERIFY_SSL, DEFAULT_INHERIT_AREA, DOMAIN
 from .coordinator import Node64Coordinator
 from .helpers import first
 from .migration import async_migrate_entry, async_migrate_monitor_hosts
@@ -65,6 +66,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     _bind_to_node(hass, entry, coordinator)
     async_migrate_monitor_hosts(hass, entry, coordinator.data.get("monitor_hosts"))
+
+    # Vor dem Anlegen der Geräte: neue Geräte erben Bereich und Labels (Option)
+    if entry.options.get(CONF_INHERIT_AREA, DEFAULT_INHERIT_AREA):
+        entry.async_on_unload(async_setup_inheritance(hass, entry))
 
     # Haupt-Gerät zuerst anlegen, damit die Untergeräte darauf verweisen können
     dr.async_get(hass).async_get_or_create(

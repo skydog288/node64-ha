@@ -75,12 +75,14 @@
           "scan_interval": "Polling interval (seconds)",
           "allow_write": "Allow writing API calls",
           "monitor_guests": "Monitor64: VMs and LXC containers as devices",
-          "monitor_containers": "Monitor64: Docker containers as devices"
+          "monitor_containers": "Monitor64: Docker containers as devices",
+          "inherit_area": "New devices inherit area and labels"
         },
         "data_description": {
           "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it.",
           "monitor_guests": "Each VM and LXC container of a Proxmox host monitored by Monitor64 becomes its own device below the host.",
-          "monitor_containers": "Each Docker container of a Docker host monitored by Monitor64 becomes its own device. Can mean many devices."
+          "monitor_containers": "Each Docker container of a Docker host monitored by Monitor64 becomes its own device. Can mean many devices.",
+          "inherit_area": "New Monitor64 hosts, VMs, LXC and Docker containers get the area and labels of the device above them (guest from its host, host from the node), as far as they have none yet. Only when they are created; later changes are never overwritten."
         }
       }
     }

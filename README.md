@@ -50,6 +50,11 @@ Unter *Konfigurieren*:
 - **Schreibende API-Aufrufe erlauben** (Standard aus) – siehe `node64.api_call`.
 - **Monitor64: VMs und LXC-Container als Geräte** (Standard an) – siehe unten.
 - **Monitor64: Docker-Container als Geräte** (Standard aus) – ein Docker-Host kann viele Geräte ergeben.
+- **Neue Geräte übernehmen Bereich und Labels** (Standard aus) – ein neu angelegter Host bekommt Bereich
+  und Labels der Node, eine neue VM, ein LXC oder Container die seines Hosts (sonst die der Node). Gilt nur
+  beim Anlegen und nur, wo am neuen Gerät noch nichts eingetragen ist; Änderungen von Hand bleiben.
+  Labels am Gerät reichen für Automationen: Eine Aktion mit einem Label als Ziel erreicht auch die
+  Entitäten der Geräte mit diesem Label.
 
 ## Was du bekommst
 

@@ -75,12 +75,14 @@
           "scan_interval": "Abfrageintervall (Sekunden)",
           "allow_write": "Schreibende API-Aufrufe erlauben",
           "monitor_guests": "Monitor64: VMs und LXC-Container als Geräte",
-          "monitor_containers": "Monitor64: Docker-Container als Geräte"
+          "monitor_containers": "Monitor64: Docker-Container als Geräte",
+          "inherit_area": "Neue Geräte übernehmen Bereich und Labels"
         },
         "data_description": {
           "allow_write": "Erlaubt POST, PUT und DELETE über die Aktion node64.api_call. Schalter, Buttons und DNS64-Pause funktionieren auch ohne.",
           "monitor_guests": "Jede VM und jeder LXC-Container eines von Monitor64 überwachten Proxmox-Hosts wird ein eigenes Gerät unter dem Host.",
-          "monitor_containers": "Jeder Docker-Container eines von Monitor64 überwachten Docker-Hosts wird ein eigenes Gerät. Kann viele Geräte ergeben."
+          "monitor_containers": "Jeder Docker-Container eines von Monitor64 überwachten Docker-Hosts wird ein eigenes Gerät. Kann viele Geräte ergeben.",
+          "inherit_area": "Neue Monitor64-Hosts, VMs, LXC- und Docker-Container bekommen Bereich und Labels des Geräts darüber (Gast vom Host, Host von der Node), soweit sie noch keine haben. Nur beim Anlegen; spätere Änderungen werden nie überschrieben."
         }
       }
     }
