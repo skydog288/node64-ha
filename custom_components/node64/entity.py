@@ -6,14 +6,13 @@ from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .coordinator import Node64Coordinator
+from .coordinator import Node64ConfigEntry, Node64Coordinator
 
 # Übersetzungsschlüssel, oder (Schlüssel, Wert für {name}) bei Namen wie "{name} Antwortzeit"
 type EntityKey = str | tuple[str, str]
@@ -136,12 +135,12 @@ class N64Binary(Node64Entity, BinarySensorEntity):
 
 
 def setup_discovery(
-    entry: ConfigEntry,
+    entry: Node64ConfigEntry,
     async_add_entities: AddEntitiesCallback,
     builder: Callable[[Node64Coordinator], Iterable[Node64Entity]],
 ) -> None:
     """Entitäten beim Start und bei jedem Update nachträglich erkennen und hinzufügen."""
-    coordinator: Node64Coordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     # Gemeinsam für alle Plattformen; die Aufräum-Logik entfernt gelöschte uids
     # daraus, damit ein zurückkehrender Eintrag wieder angelegt wird.
     known = coordinator.known_uids

@@ -46,6 +46,7 @@ async def test_user_flow_success(hass: HomeAssistant, fake_api: FakeNode64Api) -
         (Node64AuthError("nein"), "invalid_auth"),
         (Node64ConnectionError("weg"), "cannot_connect"),
         (Node64ApiError(500, "kaputt"), "unknown"),
+        (RuntimeError("unerwartet"), "unknown"),
     ],
 )
 async def test_user_flow_errors_then_recover(
@@ -61,6 +62,16 @@ async def test_user_flow_errors_then_recover(
     result = await hass.config_entries.flow.async_configure(result["flow_id"], ENTRY_DATA)
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_unexpected_error_is_logged(
+    hass: HomeAssistant, fake_api: FakeNode64Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake_api.error = RuntimeError("unerwartet")
+    result = await _start_manual(hass)
+    await hass.config_entries.flow.async_configure(result["flow_id"], ENTRY_DATA)
+    assert "Unerwarteter Fehler" in caplog.text
+    assert "RuntimeError" in caplog.text
 
 
 async def test_user_flow_already_configured(

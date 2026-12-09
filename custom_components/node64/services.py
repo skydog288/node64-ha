@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 import voluptuous as vol
@@ -27,6 +27,7 @@ from .const import (
     SERVICE_DNS64_RESUME,
 )
 from .coordinator import Node64Coordinator
+from .helpers import api_error
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_NODE = "node"  # veraltet: Host oder Titel als Text
@@ -95,11 +96,7 @@ async def _api_call(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     try:
         result = await coord.api.request(method, path, json=call.data.get("body") or None)
     except Node64Error as err:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="api_error",
-            translation_placeholders={"error": str(err)},
-        ) from err
+        raise api_error(err) from err
     if method in WRITE_METHODS:
         await coord.async_request_refresh()
     return {"data": result}
@@ -111,11 +108,7 @@ async def _dns64_pause(hass: HomeAssistant, call: ServiceCall) -> None:
     try:
         await coord.api.post("/api/dns64/pause", {"minutes": minutes, "seconds": minutes * 60})
     except Node64Error as err:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="api_error",
-            translation_placeholders={"error": str(err)},
-        ) from err
+        raise api_error(err) from err
     await coord.async_request_refresh()
 
 
@@ -124,11 +117,7 @@ async def _dns64_resume(hass: HomeAssistant, call: ServiceCall) -> None:
     try:
         await coord.api.request("DELETE", "/api/dns64/pause")
     except Node64Error as err:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="api_error",
-            translation_placeholders={"error": str(err)},
-        ) from err
+        raise api_error(err) from err
     await coord.async_request_refresh()
 
 

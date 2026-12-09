@@ -648,17 +648,17 @@
     "write_blocked": {
       "message": "{method} is blocked. Allow writing API calls in the Node64 integration options."
     },
-    "api_error": {
-      "message": "Node64 API error: {error}"
-    },
-    "module_error": {
-      "message": "Module {module}: {error}"
-    },
     "invalid_auth": {
       "message": "The Node64 API key was rejected."
     },
     "cannot_connect": {
-      "message": "Node64 is not reachable: {error}"
+      "message": "Node64 is not reachable."
+    },
+    "not_found": {
+      "message": "Node64 does not know this endpoint, or the module is switched off."
+    },
+    "http_error": {
+      "message": "Node64 rejected the request (HTTP {status})."
     }
   },
   "services": {

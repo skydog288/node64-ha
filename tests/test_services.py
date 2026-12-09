@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
 
+from custom_components.node64.api import (
+    Node64ApiError,
+    Node64AuthError,
+    Node64ConnectionError,
+    Node64NotFound,
+)
 from custom_components.node64.const import CONF_ALLOW_WRITE, DOMAIN
 from custom_components.node64.services import clean_path
 
@@ -122,3 +128,29 @@ async def test_no_node_loaded(hass: HomeAssistant, fake_api: FakeNode64Api, mock
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
     with pytest.raises(ServiceValidationError, match="No Node64"):
         await _call(hass, {"method": "GET", "path": "/api/version"})
+
+
+@pytest.mark.parametrize(
+    ("error", "key", "placeholders"),
+    [
+        pytest.param(Node64ConnectionError("Timeout"), "cannot_connect", None, id="connection"),
+        pytest.param(Node64AuthError("nein"), "invalid_auth", None, id="auth"),
+        pytest.param(Node64NotFound("/api/x"), "not_found", None, id="not_found"),
+        pytest.param(Node64ApiError(500, "<html>interner Text</html>"), "http_error", {"status": "500"}, id="http"),
+    ],
+)
+async def test_api_error_is_translated_without_raw_text(
+    hass: HomeAssistant,
+    fake_api: FakeNode64Api,
+    mock_config_entry: MockConfigEntry,
+    error: Exception,
+    key: str,
+    placeholders: dict[str, str] | None,
+) -> None:
+    await _setup(hass, mock_config_entry)
+    fake_api.error = error
+    with pytest.raises(HomeAssistantError) as exc:
+        await hass.services.async_call(DOMAIN, "dns64_resume", {}, blocking=True)
+    assert exc.value.translation_key == key
+    assert exc.value.translation_placeholders == placeholders
+    assert "interner Text" not in str(exc.value)

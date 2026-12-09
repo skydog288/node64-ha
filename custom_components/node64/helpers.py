@@ -6,7 +6,11 @@ import math
 import re
 from typing import Any
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
+
+from .api import Node64ApiError, Node64AuthError, Node64Error, Node64NotFound
+from .const import DOMAIN
 
 SENSITIVE = ("token", "secret", "password", "passwort", "hash", "cookie", "private", "api_key", "apikey")
 
@@ -229,3 +233,32 @@ def parse_prometheus(text: str) -> list[dict]:
         key = name + "|" + ",".join(f"{k}={v}" for k, v in sorted(lab.items()))
         samples.append({"key": key, "name": name, "labels": lab, "value": value, "help": helps.get(name, "")})
     return samples
+
+
+def api_error(err: Node64Error) -> HomeAssistantError:
+    """Übersetzter Fehler für Aktionen, Schalter und Buttons, ohne den rohen Text der Node."""
+    if isinstance(err, Node64AuthError):
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_auth")
+    if isinstance(err, Node64NotFound):
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found")
+    if isinstance(err, Node64ApiError):
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="http_error",
+            translation_placeholders={"status": str(err.status)},
+        )
+    return HomeAssistantError(translation_domain=DOMAIN, translation_key="cannot_connect")
+
+
+def host_device_names(hosts: list[dict]) -> dict[str, str]:
+    """Gerätename je Host-uid; doppelte Namen bekommen die Art angehängt."""
+    names = [label(h) for h in hosts]
+    out: dict[str, str] = {}
+    for host, name in zip(hosts, names, strict=True):
+        hid = ident(host)
+        if not hid:
+            continue
+        if names.count(name) > 1 and host.get("kind"):
+            name = f"{name} ({host['kind']})"
+        out[hid] = f"Monitor64 {name}"
+    return out

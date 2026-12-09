@@ -6,21 +6,20 @@ from typing import Any
 from urllib.parse import quote
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import Node64Error
-from .const import DOMAIN
-from .coordinator import Node64Coordinator
+from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .entity import Node64Entity, setup_discovery
-from .helpers import as_list, find_module, module_name
+from .helpers import api_error, as_list, find_module, module_name
+
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: Node64ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     setup_discovery(entry, async_add_entities, _build)
 
@@ -49,10 +48,7 @@ class ModuleSwitch(Node64Entity, SwitchEntity):
         try:
             await self.coordinator.api.post(f"/api/modules/{quote(self._module, safe='')}/{action}")
         except Node64Error as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="module_error",
-                translation_placeholders={"module": self._module, "error": str(err)},
-            ) from err
+            raise api_error(err) from err
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self, **kwargs: Any) -> None:

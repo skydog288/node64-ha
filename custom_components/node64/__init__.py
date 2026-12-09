@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
@@ -15,7 +15,7 @@ from .api import Node64Api
 from .areas import async_setup_inheritance
 from .cleanup import StaleEntryCleaner, guest_device_is_stale, host_device_is_stale
 from .const import CONF_API_KEY, CONF_INHERIT_AREA, CONF_SSL, CONF_VERIFY_SSL, DEFAULT_INHERIT_AREA, DOMAIN
-from .coordinator import Node64Coordinator
+from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .helpers import first
 from .migration import async_migrate_entry, async_migrate_monitor_hosts
 from .services import async_setup_services
@@ -41,7 +41,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-def _bind_to_node(hass: HomeAssistant, entry: ConfigEntry, coordinator: Node64Coordinator) -> None:
+def _bind_to_node(hass: HomeAssistant, entry: Node64ConfigEntry, coordinator: Node64Coordinator) -> None:
     """Unique-ID von "Host:Port" (bis 0.3.0) auf die Kennung der Node umstellen."""
     node_id = first(first((coordinator.data or {}).get("status"), "node"), "id")
     if not node_id or entry.unique_id == str(node_id):
@@ -52,7 +52,7 @@ def _bind_to_node(hass: HomeAssistant, entry: ConfigEntry, coordinator: Node64Co
     hass.config_entries.async_update_entry(entry, unique_id=str(node_id))
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: Node64ConfigEntry) -> bool:
     session = async_get_clientsession(hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, False))
     api = Node64Api(
         session,
@@ -84,7 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry
+    hass: HomeAssistant, entry: Node64ConfigEntry, device: dr.DeviceEntry
 ) -> bool:
     """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts und -Gäste, die die Node nicht mehr kennt."""
     if entry.state is not ConfigEntryState.LOADED:
@@ -98,5 +98,5 @@ async def async_remove_config_entry_device(
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: Node64ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

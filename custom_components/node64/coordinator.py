@@ -51,14 +51,18 @@ _LOGGER = logging.getLogger(__name__)
 REPROBE_EVERY = 10  # Zyklen, nach denen "404"-Endpunkte erneut geprüft werden
 
 
+type Node64ConfigEntry = ConfigEntry[Node64Coordinator]
+
+
 class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Holt alle Endpunkte (ausgeschaltete Module werden selten neu geprüft)."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, api: Node64Api) -> None:
+    def __init__(self, hass: HomeAssistant, entry: Node64ConfigEntry, api: Node64Api) -> None:
         interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(seconds=interval),
         )
@@ -72,6 +76,11 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.known_uids: set[str] = set()  # unique_ids der angelegten Entitäten
         self._slow_due: dict[str, float] = {}  # langsame Endpunkte: nächster Abruf (Unix-Zeit)
         self._guest_hosts: set[str] = set()  # Hosts, die beim letzten Abruf Gäste oder Speicher hatten
+
+    @property
+    def missing(self) -> list[str]:
+        """Endpunkte, die mit 404 antworten (Modul aus oder unbekannt)."""
+        return sorted(self._missing)
 
     async def _fetch(self, name: str, path: str, text: bool = False) -> Any:
         async with self._sem:
@@ -111,11 +120,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._missing.add(name)
                 continue
             if isinstance(res, Node64ConnectionError) and name == "status":
-                raise UpdateFailed(
-                    translation_domain=DOMAIN,
-                    translation_key="cannot_connect",
-                    translation_placeholders={"error": str(res)},
-                ) from res
+                raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from res
             if isinstance(res, BaseException):
                 errors[name] = f"{type(res).__name__}: {res}"
                 data[name] = old.get(name)  # letzten Stand behalten

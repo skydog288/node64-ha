@@ -107,7 +107,6 @@ def _total(group: str, metric: str, **kw) -> SensorDesc:
 
 
 SENSORS: tuple[SensorDesc, ...] = (
-    # --- Node -----------------------------------------------------------
     SensorDesc(
         group="node", metric="node64_uptime_seconds",
         unit=UnitOfTime.SECONDS, device_class=SensorDeviceClass.DURATION, state_class=MEAS,
@@ -130,9 +129,7 @@ SENSORS: tuple[SensorDesc, ...] = (
     _count("node", metric="node64_group_members_suspended", category=DIAG, enabled=False
     ),
     _count("node", metric="node64_mcp_enabled", category=DIAG, enabled=False),
-    # --- Healthchecks ---------------------------------------------------
     _count("healthchecks", metric="node64_hc_incidents_open", icon="mdi:alert-octagon"),
-    # --- Monitor64 ------------------------------------------------------
     _count("monitor64", source="monitor_overview", path="services", icon="mdi:format-list-checks"),
     _count("monitor64", source="monitor_overview", path="unreachable", icon="mdi:lan-disconnect"),
     _count("monitor64", source="monitor_overview", path="open_unacked", icon="mdi:bell-alert"),
@@ -140,7 +137,6 @@ SENSORS: tuple[SensorDesc, ...] = (
     _count("monitor64", source="monitor_overview", path="counts.warn", icon="mdi:alert"),
     _count("monitor64", source="monitor_overview", path="counts.crit", icon="mdi:alert-circle"),
     _count("monitor64", source="monitor_overview", path="counts.unknown", icon="mdi:help-circle"),
-    # --- DNS64 ----------------------------------------------------------
     _count("dns64", source="dns64_status", path="router", state_class=None, icon="mdi:router"),
     SensorDesc(group="dns64", source="dns64_status", path="listen", category=DIAG),
     SensorDesc(group="dns64", source="dns64_status", path="version", category=DIAG, icon="mdi:tag"),
@@ -182,7 +178,6 @@ SENSORS: tuple[SensorDesc, ...] = (
         category=DIAG, enabled=False,
     ),
     _ts("dns64", metric="node64_dns64_start_time_seconds", category=DIAG, enabled=False),
-    # --- DynDNS64 -------------------------------------------------------
     SensorDesc(
         group="dyndns", source="dyndns_status", path="interval_minutes",
         unit=UnitOfTime.MINUTES, category=DIAG,
@@ -196,9 +191,7 @@ SENSORS: tuple[SensorDesc, ...] = (
     _count("dyndns", source="dyndns_status", path="limit.used", icon="mdi:update"),
     _count("dyndns", source="dyndns_status", path="limit.limit", category=DIAG),
     _count("dyndns", metric="node64_dyndns_updates_24h", category=DIAG, enabled=False),
-    # --- Zertifikate ----------------------------------------------------
     _count("certs", metric="node64_certs", icon="mdi:certificate"),
-    # --- PROXY64 --------------------------------------------------------
     _count("proxy64", source="cdn64_stats", path="dropped", category=DIAG),
     _count("proxy64", metric="node64_cdn64_hosts", category=DIAG, enabled=False),
     _count("proxy64", metric="node64_cdn64_honeypot_blocks", icon="mdi:shield-lock"),
@@ -215,7 +208,6 @@ SENSORS: tuple[SensorDesc, ...] = (
            UnitOfInformation.GIGABYTES, category=DIAG),
     _ts("proxy64", metric="node64_cdn64_online_last_sync_seconds", category=DIAG),
     _count("proxy64", metric="node64_cdn64_online_sync_ok", category=DIAG),
-    # --- Honeypot64 -----------------------------------------------------
     _count("honeypot", metric="node64_honeypot_up", category=DIAG),
     _count("honeypot", metric="node64_honeypot_unique_sources", icon="mdi:incognito"),
     _count("honeypot", metric="node64_honeypot_services", category=DIAG),
@@ -230,7 +222,6 @@ SENSORS: tuple[SensorDesc, ...] = (
     _total("honeypot", "node64_honeypot_report_sources_total"),
     _total("honeypot", "node64_honeypot_report_errors_total", category=DIAG),
     _ts("honeypot", metric="node64_honeypot_report_last_success_timestamp"),
-    # --- IPAM64 ---------------------------------------------------------
     _count("ipam64", metric="node64_ipam64_prefixes", icon="mdi:ip-network"),
     _count("ipam64", metric="node64_ipam64_conflicts", icon="mdi:alert"),
     _count("ipam64", metric="node64_ipam64_hints", icon="mdi:information"),

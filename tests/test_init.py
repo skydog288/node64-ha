@@ -343,4 +343,11 @@ async def test_diagnostics_redacts_secrets(
     diag = await async_get_config_entry_diagnostics(hass, mock_config_entry)
     assert diag["entry"]["api_key"] == "**REDACTED**"
     assert all(c["token"] == "**REDACTED**" for c in diag["rohdaten"]["checks"])
+    assert diag["entry"]["host"] == "**REDACTED**"
+    assert all(h["address"] == "**REDACTED**" for h in diag["rohdaten"]["monitor_hosts"])
+    assert diag["rohdaten"]["dyndns_status"]["ipv4"]["ip"] == "**REDACTED**"
+    assert diag["rohdaten"]["version"]["hostname"] == "**REDACTED**"
+    assert all(c["names"] == "**REDACTED**" for c in diag["rohdaten"]["certs"])
+    # Nur gezielte Felder: Namen und Zustände bleiben lesbar
+    assert diag["rohdaten"]["monitor_hosts"][0]["name"] == "Gateway"
     assert "node64_uptime_seconds" in diag["metriken_auszug"]

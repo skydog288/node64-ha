@@ -648,17 +648,17 @@
     "write_blocked": {
       "message": "{method} ist gesperrt. Schreibende API-Aufrufe in den Optionen der Node64-Integration freischalten."
     },
-    "api_error": {
-      "message": "Fehler der Node64-API: {error}"
-    },
-    "module_error": {
-      "message": "Modul {module}: {error}"
-    },
     "invalid_auth": {
       "message": "Der Node64-API-Key wurde abgelehnt."
     },
     "cannot_connect": {
-      "message": "Node64 ist nicht erreichbar: {error}"
+      "message": "Node64 ist nicht erreichbar."
+    },
+    "not_found": {
+      "message": "Node64 kennt diesen Endpunkt nicht, oder das Modul ist ausgeschaltet."
+    },
+    "http_error": {
+      "message": "Node64 hat die Anfrage abgelehnt (HTTP {status})."
     }
   },
   "services": {

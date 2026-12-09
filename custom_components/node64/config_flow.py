@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import logging
 from typing import Any
 
 from homeassistant import config_entries
@@ -36,6 +37,8 @@ from .const import (
 from .discovery import FoundNode, async_scan
 from .helpers import first
 
+_LOGGER = logging.getLogger(__name__)
+
 
 async def validate_connection(hass: HomeAssistant, data: Mapping[str, Any]) -> tuple[str | None, str | None]:
     """Verbindung prüfen. Gibt (Fehlerschlüssel, Node-Kennung) zurück; Fehler None = Erfolg."""
@@ -48,6 +51,9 @@ async def validate_connection(hass: HomeAssistant, data: Mapping[str, Any]) -> t
     except Node64ConnectionError:
         return "cannot_connect", None
     except Node64Error:
+        return "unknown", None
+    except Exception:
+        _LOGGER.exception("Unerwarteter Fehler beim Prüfen der Verbindung zu %s", data[CONF_HOST])
         return "unknown", None
     node_id = first(first(status, "node"), "id")
     return None, (str(node_id) if node_id else None)

@@ -6,13 +6,12 @@ from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import Node64Coordinator
+from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .descriptions import HOST_VALUES, SENSORS, SensorDesc
 from .entity import N64Sensor, Node64Entity, setup_discovery
 from .guests import build_guest_sensors
@@ -23,6 +22,7 @@ from .helpers import (
     find,
     first,
     get_path,
+    host_device_names,
     ident,
     label,
     parse_dt,
@@ -37,9 +37,11 @@ from .tiles import DISK, build_tile_sensors
 LATENCY_KEYS = ("last_latency_ms", "last_ms", "latency_ms", "response_ms", "duration_ms", "rtt_ms", "response_time_ms")
 CERT_ATTRS = ("names", "issuer", "not_before", "not_after", "status", "source", "auto_renew", "used_by")
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: Node64ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     setup_discovery(entry, async_add_entities, _build)
 
@@ -90,20 +92,6 @@ def check_value(item: dict | None, *keys: str) -> Any:
     return None
 
 
-def host_device_names(hosts: list[dict]) -> dict[str, str]:
-    """Gerätename je Host-uid; doppelte Namen bekommen die Art angehängt."""
-    names = [label(h) for h in hosts]
-    out: dict[str, str] = {}
-    for host, name in zip(hosts, names, strict=True):
-        hid = ident(host)
-        if not hid:
-            continue
-        if names.count(name) > 1 and host.get("kind"):
-            name = f"{name} ({host['kind']})"
-        out[hid] = f"Monitor64 {name}"
-    return out
-
-
 def _meter(host: dict | None, meter: str) -> float | None:
     for m in (host or {}).get("meters") or []:
         if isinstance(m, dict) and m.get("label") == meter and isinstance(m.get("value"), (int, float)):
@@ -123,12 +111,10 @@ def host_disk(data: dict, hid: str) -> float | None:
 def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
     d = c.data
 
-    # --- Node ---------------------------------------------------------
     yield N64Sensor(
         c, "version", "version", "node", lambda _d: c.node_version(), icon="mdi:tag", category=EntityCategory.DIAGNOSTIC
     )
 
-    # --- Feste Liste --------------------------------------------------
     for desc in SENSORS:
         if not _has_source(c, desc):
             continue
@@ -148,7 +134,6 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             precision=desc.precision,
         )
 
-    # --- Healthchecks -------------------------------------------------
     checks = as_list(d.get("checks"), "checks")
     if d.get("checks") is not None:
         yield N64Sensor(
@@ -177,7 +162,6 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             state_class=SensorStateClass.MEASUREMENT, precision=1,
         )
 
-    # --- Monitor64 ----------------------------------------------------
     if d.get("monitor_problems") is not None:
         yield N64Sensor(
             c, "monitor_problems", "monitor_problems", "monitor64",
@@ -228,7 +212,6 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
     yield from build_svc_sensors(c, dev_names)
     yield from build_guest_sensors(c, dev_names)
 
-    # --- Zertifikate --------------------------------------------------
     for cert in as_list(d.get("certs"), "certs"):
         cid = ident(cert)
         if not cid or days_left(cert) is None:
@@ -249,7 +232,6 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             device_class=SensorDeviceClass.TIMESTAMP, icon="mdi:calendar-alert",
         )
 
-    # --- Honeypot64 (Zusammenfassung der letzten 24 h, alle 5 Minuten) -
     if isinstance(d.get("honeypot_stats"), dict):
         yield N64Sensor(
             c, "honeypot_events_24h", "honeypot_events_24h", "honeypot",
@@ -263,7 +245,6 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             state_class=SensorStateClass.MEASUREMENT, icon="mdi:bug",
         )
 
-    # --- PROXY64 ------------------------------------------------------
     if d.get("cdn64_hosts") is not None:
         yield N64Sensor(
             c, "proxy_hosts", "proxy_hosts", "proxy64",

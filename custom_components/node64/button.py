@@ -5,21 +5,20 @@ from collections.abc import Iterable
 from urllib.parse import quote
 
 from homeassistant.components.button import ButtonEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import Node64Error
-from .const import DOMAIN
-from .coordinator import Node64Coordinator
+from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .entity import Node64Entity, setup_discovery
-from .helpers import as_list, ident, label
+from .helpers import api_error, as_list, ident, label
+
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: Node64ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     setup_discovery(entry, async_add_entities, _build)
 
@@ -55,9 +54,5 @@ class ApiButton(Node64Entity, ButtonEntity):
             try:
                 await self.coordinator.api.post(self._path, self._body)
             except Node64Error as err:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="api_error",
-                    translation_placeholders={"error": str(err)},
-                ) from err
+                raise api_error(err) from err
         await self.coordinator.async_request_refresh()
