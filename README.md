@@ -15,7 +15,7 @@ Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64**
 * **Local Network Discovery:** Built-in subnet scan on port `8080` and Zeroconf (`_node64._tcp.local.`) support.
 
 ### Quick Installation (HACS)
-1. Open **HACS** → **⋮** → **Custom repositories** → Add `https://github.com` as category **Integration**.
+1. Open **HACS** → **⋮** → **Custom repositories** → Add `https://github.com/skydog288/node64-ha` as category **Integration**.
 2. Search for **Node64**, click **Download**, and **restart Home Assistant**.
 3. Go to **Settings → Devices & Services → Add Integration → Node64** and enter your local Node64 API key (`node64_…`).
 
