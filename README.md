@@ -2,6 +2,26 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/logo_dark.png">
   <img alt="Node64" src="docs/logo_light.png" height="64">
 </picture>
+# Node64 for Home Assistant
+
+*(Deutsche Dokumentation weiter unten)*
+
+Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64** (ipv64.net homelab container). Communicates locally via the Node64 JSON API (`/api/…`) and `/api/metrics` without any cloud dependency.
+
+### Key Features
+* **Full Module Monitoring:** Sensors, binary sensors, and switches for **Healthchecks**, **Monitor64**, **DNS64**, **DynDNS64**, **PROXY64**, **Honeypot64**, **IPAM64**, and **Certificates**.
+* **Monitor64 Hosts & Guests:** Automatic device discovery for hosts, Proxmox network interfaces, storage pools, backup jobs, VMs, LXC containers, and Docker containers.
+* **Services & Automations:** Includes actions to pause/resume the DNS64 filter (`node64.dns64_pause`, `node64.dns64_resume`) and execute custom API calls (`node64.api_call`).
+* **Local Network Discovery:** Built-in subnet scan on port `8080` and Zeroconf (`_node64._tcp.local.`) support.
+
+### Quick Installation (HACS)
+1. Open **HACS** → **⋮** → **Custom repositories** → Add `https://github.com` as category **Integration**.
+2. Search for **Node64**, click **Download**, and **restart Home Assistant**.
+3. Go to **Settings → Devices & Services → Add Integration → Node64** and enter your local Node64 API key (`node64_…`).
+
+*Note: Requires Home Assistant **2026.10** or newer. This is a community project and is not officially affiliated with or supported by ipv64.net.*
+
+---
 
 # Node64 für Home Assistant
 
