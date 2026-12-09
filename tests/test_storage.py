@@ -278,3 +278,24 @@ async def test_lxc_disk(hass: HomeAssistant, fake_api: FakeNode64Api, mock_confi
     await _setup(hass, mock_config_entry)
     assert float(hass.states.get(_eid(hass, mock_config_entry, "sensor", "guest_uid-srv/ct:105_disk")).state) == 5.77
     assert _eid(hass, mock_config_entry, "sensor", "guest_uid-srv/vm:101_disk") is None
+
+
+async def test_vanished_disk_is_problem(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Ab Node64 1.7.21 bleibt eine gezogene/ausgefallene Platte als kritisch in der Liste (ohne Messwerte)."""
+    _add_pbs(fake_api)
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+    problem = _eid(hass, e, "binary_sensor", f"svc_{PBS}/disk:S3YJNX0K447257B_problem")
+    temp = _eid(hass, e, "sensor", f"svc_{PBS}/disk:S3YJNX0K447257B_temp")
+    assert hass.states.get(problem).attributes["vanished"] is False
+
+    gone = {**SSD, "state": "crit", "vanished": True, "metrics": []}
+    fake_api.responses[DETAIL] = _detail(CPU, ROOT, gone, DATASTORE, GC, VERIFY)
+    await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 1)
+
+    state = hass.states.get(problem)
+    assert state.state == "on"
+    assert state.attributes["vanished"] is True
+    assert hass.states.get(temp).state == "unknown"

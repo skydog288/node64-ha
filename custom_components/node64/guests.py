@@ -103,6 +103,8 @@ def compact(svc: dict) -> dict[str, Any]:
         "category": svc.get("category"),
         "state": svc.get("state"),
         "soll": svc.get("soll"),
+        # Seit Node64 1.7.21 bleibt ein verschwundener Dienst mit Zustand warn (Platte: crit) in der Liste
+        "vanished": svc.get("vanished") is True,
         "metrics": metrics,
         "units": units,
     }
@@ -241,7 +243,8 @@ def _attrs(guest: dict | None) -> dict | None:
     if not guest:
         return None
     out = {k: guest[k] for k in ("key", "kind", "soll") if guest.get(k) not in (None, "")}
-    return out or None
+    out["vanished"] = guest.get("vanished") is True
+    return out
 
 
 def hosts_to_poll(

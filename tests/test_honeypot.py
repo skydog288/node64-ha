@@ -30,6 +30,16 @@ def test_attrs_sorted_and_limited() -> None:
     assert [c["land"] for c in attrs["top_laender"]] == ["DE", "BE", "ES", "GB", "US"]  # nach Anzahl, max. 5
     assert attrs["top_quellen"][0] == {"ip": "203.0.113.5", "land": "BE", "anzahl": 819}
     assert attrs["seit"] == "2026-12-04T19:05:50Z"
+    assert "top_luecken" not in attrs  # Node vor 1.7.19 liefert kein by_cve
+
+
+def test_attrs_top_cves() -> None:
+    """Ab Node64 1.7.19: angegriffene Lücken (by_cve), häufigste zuerst, max. 5."""
+    by_cve = [{"key": f"CVE-2026-{i}", "count": i} for i in range(1, 8)]
+    attrs = honeypot_attrs({**STATS, "by_cve": by_cve})
+    assert attrs["top_luecken"][0] == {"cve": "CVE-2026-7", "anzahl": 7}
+    assert [c["cve"] for c in attrs["top_luecken"]] == [f"CVE-2026-{i}" for i in (7, 6, 5, 4, 3)]
+    assert honeypot_attrs({**STATS, "by_cve": []})["top_luecken"] == []
 
 
 def _state(hass: HomeAssistant, entry: MockConfigEntry, uid: str):

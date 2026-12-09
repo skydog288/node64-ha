@@ -85,6 +85,7 @@ async def test_vm_and_lxc_become_devices_below_host(
     state = hass.states.get(_eid(hass, e, "sensor", f"guest_{VM}_state"))
     assert state.state == "ok"
     assert state.attributes["kind"] == "vm"
+    assert state.attributes["vanished"] is False
     assert hass.states.get(_eid(hass, e, "binary_sensor", f"guest_{VM}_running")).state == "on"
     assert hass.states.get(_eid(hass, e, "binary_sensor", f"guest_{LXC}_running")).state == "off"
 
@@ -333,3 +334,18 @@ async def test_no_deprecated_via_device(
     with caplog.at_level("WARNING", logger="homeassistant.helpers.frame"):
         await _setup(hass, _entry(**{CONF_MONITOR_GUESTS: True, CONF_MONITOR_CONTAINERS: True}))
     assert "via_device" not in caplog.text
+
+
+async def test_vanished_guest_is_marked(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Ab Node64 1.7.21 steht ein verschwundener Gast mit "warn" und ``vanished`` in der Liste, das Gerät bleibt."""
+    await _setup(hass, mock_config_entry)
+    vm = next(s for s in fake_api.responses[DETAIL]["services"] if s["key"] == "vm:101")
+    vm.update(state="warn", vanished=True, metrics=[])
+    await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 1)
+
+    state = hass.states.get(_eid(hass, mock_config_entry, "sensor", f"guest_{VM}_state"))
+    assert state.state == "warn"
+    assert state.attributes["vanished"] is True
+    assert _device(hass, mock_config_entry, f"guest_{VM}") is not None

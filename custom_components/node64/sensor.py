@@ -285,8 +285,9 @@ def honeypot_attrs(stats: dict | None, top: int = 5) -> dict | None:
     if not isinstance(stats, dict):
         return None
     countries = sorted(stats.get("by_country") or [], key=lambda c: c.get("count") or 0, reverse=True)
+    cves = sorted(stats.get("by_cve") or [], key=lambda c: c.get("count") or 0, reverse=True)
     sources = sorted(stats.get("top_sources") or [], key=lambda c: c.get("count") or 0, reverse=True)
-    return {
+    out = {
         "seit": stats.get("since"),
         "verschiedene_ips": stats.get("sources"),
         "exploit_versuche": honeypot_exploits(stats),
@@ -296,6 +297,9 @@ def honeypot_attrs(stats: dict | None, top: int = 5) -> dict | None:
             {"ip": c.get("key"), "land": c.get("country"), "anzahl": c.get("count")} for c in sources[:top]
         ],
     }
+    if "by_cve" in stats:  # ab Node64 1.7.19: angegriffene Lücken
+        out["top_luecken"] = [{"cve": c.get("key"), "anzahl": c.get("count")} for c in cves[:top]]
+    return out
 
 
 def _host_attrs(host: dict | None) -> dict | None:

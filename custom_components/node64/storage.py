@@ -231,4 +231,6 @@ def _attrs(svc: dict | None) -> dict | None:
     if not svc:
         return None
     out = {k: svc[k] for k in ("key", "kind", "state") if svc.get(k) not in (None, "")}
-    return out or None
+    # Verschwunden (z. B. Platte gezogen oder ausgefallen): Problem an, Messwerte unbekannt
+    out["vanished"] = svc.get("vanished") is True
+    return out

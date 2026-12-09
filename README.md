@@ -125,6 +125,11 @@ ZFS-Zustand, fehlgeschlagener Job) – gut für Automationen wie „Backup-Speic
 „Verify-Job fehlgeschlagen“. Hosts mit solchen Diensten werden wie Gast-Hosts bei jedem Abruf
 abgefragt, alle anderen nur im Prüflauf.
 
+Ab Node64 1.7.21 bleibt ein verschwundener Dienst in der Liste: eine gezogene oder ausgefallene
+Platte als kritisch, alles andere als Warnung. Der Problem-Sensor schaltet dann an, die Messwerte
+werden unbekannt, und das Attribut `vanished` ist `true`. So lässt sich „Platte fehlt“ von „Platte
+voll oder zu heiß“ unterscheiden. Dasselbe Attribut trägt der Zustand jedes Gasts.
+
 ### Kachelwerte (ab Node64 1.7.16)
 
 In Monitor64 lassen sich Dienste eines Hosts auf seine Kachel legen (z. B. Toner, Füllstand). Für
@@ -148,7 +153,8 @@ Bei mehreren Nodes wählst du die Node über das Feld *Node* (`config_entry_id`)
 
 `sensor.…_honeypot64_ereignisse_24_h` zählt die Honeypot-Ereignisse der letzten 24 Stunden
 (aus `/api/honeypot/stats`, alle 5 Minuten aktualisiert). Attribute: `verschiedene_ips`,
-`exploit_versuche`, `anmeldeversuche`, `top_laender` und `top_quellen` (je die 5 häufigsten), `seit`.
+`exploit_versuche`, `anmeldeversuche`, `top_laender` und `top_quellen` (je die 5 häufigsten), `seit`;
+ab Node64 1.7.19 auch `top_luecken` (die 5 am häufigsten angegriffenen Lücken mit CVE-Nummer).
 Dazu `…_exploit_versuche_24_h` als eigener Sensor.
 
 ### Umstieg von 0.1.0
