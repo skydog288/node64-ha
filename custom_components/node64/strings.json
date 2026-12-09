@@ -76,14 +76,14 @@
           "allow_write": "Allow writing API calls",
           "monitor_guests": "Monitor64: VMs and LXC containers as devices",
           "monitor_containers": "Monitor64: Docker containers as devices",
-          "monitor_storage": "Monitor64: storage, drives and backup jobs per host",
+          "monitor_storage": "Monitor64: storage, drives, backup jobs and system values per host",
           "inherit_area": "New devices inherit area and labels"
         },
         "data_description": {
           "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it.",
           "monitor_guests": "Each VM and LXC container of a Proxmox host monitored by Monitor64 becomes its own device below the host.",
           "monitor_containers": "Each Docker container of a Docker host monitored by Monitor64 becomes its own device. Can mean many devices.",
-          "monitor_storage": "Datastores, Proxmox storages, ZFS pools, volumes and file systems (used, free), drives (temperature, wear) and Proxmox Backup Server jobs of each host monitored by Monitor64, each with a problem sensor.",
+          "monitor_storage": "Datastores, Proxmox storages, ZFS pools, volumes and file systems (used, free, total), drives (temperature, wear), Proxmox Backup Server jobs, total RAM, system temperatures and available updates of each host monitored by Monitor64, each with a problem sensor (except RAM).",
           "inherit_area": "New Monitor64 hosts, VMs, LXC and Docker containers get the area and labels of the device above them (guest from its host, host from the node), as far as they have none yet. Only when they are created; later changes are never overwritten."
         }
       }
@@ -277,8 +277,14 @@
       "guest_disk": {
         "name": "Disk"
       },
+      "guest_disk_total": {
+        "name": "Disk total"
+      },
       "guest_mem": {
         "name": "RAM"
+      },
+      "guest_mem_total": {
+        "name": "RAM total"
       },
       "guest_mem_used": {
         "name": "RAM used"
@@ -586,11 +592,17 @@
       "svc_media_err": {
         "name": "{name} media errors"
       },
+      "svc_pending": {
+        "name": "{name} available"
+      },
       "svc_realloc": {
         "name": "{name} reallocated sectors"
       },
       "svc_temp": {
         "name": "{name} temperature"
+      },
+      "svc_total": {
+        "name": "{name} total"
       },
       "svc_trend_days": {
         "name": "{name} full in"

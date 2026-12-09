@@ -70,7 +70,7 @@ Unter *Konfigurieren*:
 - **Schreibende API-Aufrufe erlauben** (Standard aus) – siehe `node64.api_call`.
 - **Monitor64: VMs und LXC-Container als Geräte** (Standard an) – siehe unten.
 - **Monitor64: Docker-Container als Geräte** (Standard aus) – ein Docker-Host kann viele Geräte ergeben.
-- **Monitor64: Speicher, Laufwerke und Backup-Jobs je Host** (Standard an) – siehe unten.
+- **Monitor64: Speicher, Laufwerke, Backup-Jobs und Systemwerte je Host** (Standard an) – siehe unten.
 - **Neue Geräte übernehmen Bereich und Labels** (Standard aus) – ein neu angelegter Host bekommt Bereich
   und Labels der Node, eine neue VM, ein LXC oder Container die seines Hosts (sonst die der Node). Gilt nur
   beim Anlegen und nur, wo am neuen Gerät noch nichts eingetragen ist; Änderungen von Hand bleiben.
@@ -89,8 +89,8 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | Monitor64 | je Host ein eigenes Gerät (erkannt über die uid) mit Zustand, Problem, CPU/RAM/Festplatte in %, Dienste, Probleme; Übersicht (Dienste je Zustand, offene/unquittierte Probleme) |
 | Monitor64-Proxmox-Hosts | zusätzlich am Host-Gerät je Netzwerk-Schnittstelle (z. B. `nic0`, `vmbr0`) eingehend/ausgehend in Mbit/s; deaktiviert: Auslastung in % |
 | Monitor64-Kachelwerte | je Dienst, den du in Monitor64 auf die Kachel eines Hosts gelegt hast (z. B. Toner), ein Sensor am Host-Gerät |
-| Monitor64-Speicher und -Jobs | am Host-Gerät je Datastore, Proxmox-Storage, ZFS-Pool, Volume und Dateisystem: belegt in %, frei, Problem; je Laufwerk: Temperatur, Verschleiß, Problem; je PBS-Job (Garbage Collection, Prune, Verify, Sync): Problem, letzter Lauf vor; deaktiviert: Trend „voll in“, Fragmentierung, SMART-Zähler, Fehlschläge |
-| Monitor64-Gäste | je VM, LXC und (optional) Docker-Container ein eigenes Gerät unter seinem Host: Zustand, läuft, CPU und RAM in %, Netzwerk ein/aus, bei LXCs Datenträger in %; deaktiviert: RAM belegt, Lesen/Schreiben, Neustarts |
+| Monitor64-Speicher und -Jobs | am Host-Gerät je Datastore, Proxmox-Storage, ZFS-Pool, Volume und Dateisystem: belegt in %, frei, gesamt, Problem; RAM gesamt, Systemtemperatur (z. B. NAS), verfügbare Updates (Proxmox VE/PBS); je Laufwerk: Temperatur, Verschleiß, Problem; je PBS-Job (Garbage Collection, Prune, Verify, Sync): Problem, letzter Lauf vor; deaktiviert: Trend „voll in“, Fragmentierung, SMART-Zähler, Fehlschläge |
+| Monitor64-Gäste | je VM, LXC und (optional) Docker-Container ein eigenes Gerät unter seinem Host: Zustand, läuft, CPU und RAM in %, RAM gesamt, Netzwerk ein/aus, bei LXCs Datenträger in % und gesamt; deaktiviert: RAM belegt, Lesen/Schreiben, Neustarts |
 | DNS64 | Anfragen, blockiert, Cache, Clients, Upstream-Antwortzeit, Domains in Blocklisten, „Filter pausiert“, Router |
 | DynDNS64 | IPv4/IPv6-Adresse, letzte Änderung, Updates (24 h), „ohne Route“ |
 | PROXY64 | Proxy-Hosts (Zahl + Erreichbarkeit je Host), Köder, Honeypot-Sperren, CDN-Kontingent |
@@ -114,12 +114,14 @@ Aus demselben Endpunkt kommen die Netzwerk-Schnittstellen von Proxmox-Hosts. Sie
 abgefragt, auch wenn die Gäste ausgeschaltet sind. Switches und Router bekommen keine
 Schnittstellen-Sensoren, weil sie oft Dutzende Ports haben.
 
-### Speicher, Laufwerke und Backup-Jobs
+### Speicher, Laufwerke, Backup-Jobs und Systemwerte
 
 Ebenfalls aus den Host-Details: Datastores eines Proxmox Backup Servers, Storages und ZFS-Pools eines
 Proxmox-Hosts, Volumes eines NAS und die Dateisysteme eines Hosts werden je ein Satz Sensoren am
-Host-Gerät (belegt in %, frei), Laufwerke liefern Temperatur und Verschleiß, die Jobs eines PBS
-(Garbage Collection, Prune, Verify, Sync) die Zeit seit dem letzten Lauf. Jeder dieser Dienste hat
+Host-Gerät (belegt in %, frei, gesamt), Laufwerke liefern Temperatur und Verschleiß, die Jobs eines PBS
+(Garbage Collection, Prune, Verify, Sync) die Zeit seit dem letzten Lauf. Dazu kommen RAM gesamt,
+Systemtemperaturen (z. B. eines NAS) und die Zahl verfügbarer Updates (Proxmox VE und PBS), soweit
+Monitor64 sie für den Host liefert. Jeder dieser Dienste außer RAM hat
 dazu einen Problem-Sensor, der dem Zustand folgt, den Monitor64 selbst vergibt (Schwellen, SMART,
 ZFS-Zustand, fehlgeschlagener Job) – gut für Automationen wie „Backup-Speicher läuft voll“ oder
 „Verify-Job fehlgeschlagen“. Hosts mit solchen Diensten werden wie Gast-Hosts bei jedem Abruf

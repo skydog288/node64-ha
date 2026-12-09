@@ -7,9 +7,14 @@ Alles steht als Dienst in ``/api/monitor64/hosts/{uid}`` – demselben Endpunkt 
 * Laufwerke (``kind: "disk"``): SMART- bzw. SNMP-Werte wie Temperatur und Verschleiß.
 * Jobs (``kind: "job"``): Garbage Collection, Prune, Verify und Sync eines Proxmox Backup
   Servers; Messwerte ``age`` (h seit dem letzten Lauf) und ``failed``.
+* Systemwerte: RAM gesamt (``kind: "mem"``), Temperaturen (``kind: "temp"``, z. B. eines NAS)
+  und verfügbare Updates (``kind: "updates"``, Proxmox VE/PBS).
 
-Jeder Dienst bekommt außerdem einen Problem-Sensor aus dem Zustand, den die Node selbst
-bewertet (Schwellen, SMART, ZFS-Zustand, fehlgeschlagener Job).
+Gesamtgrößen (RAM, Speicher) stehen bei der Node als ``max`` am Messwert ``used``.
+
+Jeder Dienst außer RAM bekommt außerdem einen Problem-Sensor aus dem Zustand, den die Node
+selbst bewertet (Schwellen, SMART, ZFS-Zustand, fehlgeschlagener Job). RAM in % hat der Host
+schon aus der Host-Liste.
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ DATASET = "monitor_storage"  # Coordinator-Schlüssel: {host-uid: [Dienst, ...]}
 STORAGE = "storage"
 DRIVE = "drive"
 JOB = "job"
+SYSTEM = "system"
 
 # Art des Dienstes bei der Node -> Gruppe
 KIND_GROUPS: dict[str, str] = {
@@ -46,7 +52,11 @@ KIND_GROUPS: dict[str, str] = {
     "raid": STORAGE,
     "disk": DRIVE,
     "job": JOB,
+    "mem": SYSTEM,
+    "temp": SYSTEM,
+    "updates": SYSTEM,
 }
+NO_PROBLEM_KINDS = ("mem",)  # Zustand des RAMs zeigt schon der Host
 # Vorsatz im Namen eines Speichers; der Rest kommt aus dem Schlüssel ("zfs:rpool" -> "ZFS rpool")
 STORAGE_PREFIX = {"fs": "FS", "store": "Storage", "ds": "Datastore", "zfs": "ZFS", "raid": "Pool"}
 # Art eines PBS-Jobs ("job:gc:…") -> Name
@@ -67,6 +77,7 @@ class SvcMetric:
     precision: int | None = None
     icon: str | None = None
     category: EntityCategory | None = None
+    of: str | None = None  # Bezugsgröße (``max``) dieses Messwerts statt eines eigenen Werts
 
 
 # Gruppe -> Messgröße bei der Node -> Sensor; Name unter entity.sensor.svc_<messgröße> ("{name} …")
@@ -76,6 +87,10 @@ METRICS: dict[str, dict[str, SvcMetric]] = {
         "free": SvcMetric(
             "B", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
             suggested_unit=UnitOfInformation.GIGABYTES, precision=1, icon="mdi:harddisk",
+        ),
+        "total": SvcMetric(
+            "%", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
+            suggested_unit=UnitOfInformation.GIGABYTES, precision=1, icon="mdi:harddisk", of="used",
         ),
         "frag": SvcMetric("%", PERCENTAGE, enabled=False, precision=0, icon="mdi:puzzle-outline"),
         "trend_days": SvcMetric(
@@ -93,6 +108,14 @@ METRICS: dict[str, dict[str, SvcMetric]] = {
     JOB: {
         "age": SvcMetric("h", UnitOfTime.HOURS, SensorDeviceClass.DURATION, precision=1, icon="mdi:history"),
         "failed": SvcMetric(None, enabled=False, icon="mdi:alert-circle"),
+    },
+    SYSTEM: {
+        "total": SvcMetric(
+            "%", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
+            suggested_unit=UnitOfInformation.GIGABYTES, precision=1, icon="mdi:memory", of="used",
+        ),
+        "temp": SvcMetric("°C", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, precision=0),
+        "pending": SvcMetric(None, icon="mdi:package-up"),
     },
 }
 
@@ -174,8 +197,12 @@ def _number(v: Any) -> float | int | None:
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def read_metric(data: dict | None, hid: str, key: str, name: str) -> float | int | None:
-    v = _number(((find_svc(data, hid, key) or {}).get("metrics") or {}).get(name))
+def read_metric(data: dict | None, hid: str, key: str, name: str, of: str | None = None) -> float | int | None:
+    """Messwert ``name`` eines Dienstes; mit ``of`` die Bezugsgröße (``max``) des Messwerts ``of``."""
+    svc = find_svc(data, hid, key) or {}
+    if of:
+        return _number((svc.get("maxes") or {}).get(of))
+    v = _number((svc.get("metrics") or {}).get(name))
     if name == "trend_days" and v is not None and v >= NO_TREND_DAYS:
         return None  # kein Trend absehbar
     return v
@@ -194,11 +221,14 @@ def build_svc_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Itera
     for hid, item in _items(c, host_names):
         key = item["key"]
         for name, spec in METRICS[item["group"]].items():
-            if name not in item["metrics"] or item["units"].get(name) != spec.api_unit:
+            src = spec.of or name
+            if src not in item["metrics"] or item["units"].get(src) != spec.api_unit:
                 continue
+            if spec.of and _number((item.get("maxes") or {}).get(spec.of)) is None:
+                continue  # keine Bezugsgröße
             yield N64Sensor(
                 c, f"svc_{svc_id(hid, key)}_{name}", (f"svc_{name}", item["name"]), "monitor64",
-                lambda data, hid=hid, key=key, name=name: read_metric(data, hid, key, name),
+                lambda data, hid=hid, key=key, name=name, of=spec.of: read_metric(data, hid, key, name, of),
                 unit=spec.unit, device_class=spec.device_class,
                 state_class=SensorStateClass.MEASUREMENT, enabled=spec.enabled,
                 suggested_unit=spec.suggested_unit, precision=spec.precision,
@@ -211,6 +241,8 @@ def build_svc_binary_sensors(c: Node64Coordinator, host_names: dict[str, str]) -
     from .entity import N64Binary
 
     for hid, item in _items(c, host_names):
+        if item.get("kind") in NO_PROBLEM_KINDS:
+            continue
         key = item["key"]
 
         def _problem(data: dict, hid: str = hid, key: str = key) -> bool | None:

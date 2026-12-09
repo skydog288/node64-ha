@@ -299,3 +299,92 @@ async def test_vanished_disk_is_problem(
     assert state.state == "on"
     assert state.attributes["vanished"] is True
     assert hass.states.get(temp).state == "unknown"
+
+
+# --- Gesamtgrößen und Systemwerte (Issue #1) -------------------------------------------------
+
+MEM = {
+    "key": "mem", "name": "RAM", "kind": "mem", "state": "ok", "category": "system", "custom_name": "RAM",
+    "metrics": [_m("used", 4.48, "%", max=16619606016), _m("avail", 15874666496, "B")],
+}
+UPDATES = {
+    "key": "updates", "name": "Updates", "kind": "updates", "state": "ok", "category": "system",
+    "custom_name": "Updates", "metrics": [_m("pending", 8)],
+}
+TEMP = {
+    "key": "temp:system", "name": "i18n:monitor64.svc.temp?name=System", "kind": "temp", "state": "ok",
+    "category": "system", "custom_name": "i18n:monitor64.svc.temp?name=System", "metrics": [_m("temp", 35, "°C")],
+}
+DATASTORE_MAX = {
+    **DATASTORE,
+    "metrics": [_m("used", 51.9, "%", max=17269122662400), _m("free", 8307084886016, "B", max=17269122662400)],
+}
+
+
+def test_system_labels() -> None:
+    assert [svc_label(s) for s in (MEM, UPDATES, TEMP)] == ["RAM", "Updates", "System"]
+
+
+async def test_totals_and_system_values(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry
+) -> None:
+    _add_pbs(fake_api, CPU, ROOT, DATASTORE_MAX, MEM, UPDATES, TEMP)
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+
+    total = hass.states.get(_eid(hass, e, "sensor", f"svc_{PBS}/ds:WS-NAS_total"))
+    assert total.attributes["friendly_name"] == "Monitor64 WS-PBS01 Datastore WS-NAS total"
+    assert total.attributes["device_class"] == "data_size"
+    assert float(total.state) == pytest.approx(17269.1, abs=0.1)  # GB
+    # Ohne max (ROOT) kein Sensor für gesamt
+    assert _eid(hass, e, "sensor", f"svc_{PBS}/fs:/_total") is None
+
+    ram = hass.states.get(_eid(hass, e, "sensor", f"svc_{PBS}/mem_total"))
+    assert ram.attributes["friendly_name"] == "Monitor64 WS-PBS01 RAM total"
+    assert float(ram.state) == pytest.approx(16.6, abs=0.1)
+    # RAM: keine weiteren Sensoren, kein Problem-Sensor
+    assert _eid(hass, e, "sensor", f"svc_{PBS}/mem_used") is None
+    assert _eid(hass, e, "binary_sensor", f"svc_{PBS}/mem_problem") is None
+
+    updates = hass.states.get(_eid(hass, e, "sensor", f"svc_{PBS}/updates_pending"))
+    assert updates.state == "8"
+    assert updates.attributes["friendly_name"] == "Monitor64 WS-PBS01 Updates available"
+    assert hass.states.get(_eid(hass, e, "binary_sensor", f"svc_{PBS}/updates_problem")).state == "off"
+
+    temp = hass.states.get(_eid(hass, e, "sensor", f"svc_{PBS}/temp:system_temp"))
+    assert temp.state == "35"
+    assert temp.attributes["friendly_name"] == "Monitor64 WS-PBS01 System temperature"
+
+
+@pytest.mark.parametrize(
+    ("uid", "obj"),
+    [
+        ("svc_uid-pbs/ds:WS-NAS_total", "uid-pbs/ds:WS-NAS"),
+        ("svc_uid-pbs/mem_total", "uid-pbs/mem"),
+        ("svc_uid-pbs/updates_pending", "uid-pbs/updates"),
+        ("guest_uid-srv/ct:105_mem_total", "uid-srv/ct:105"),
+        ("guest_uid-srv/ct:105_disk_total", "uid-srv/ct:105"),
+    ],
+)
+def test_new_uids_are_dynamic(uid: str, obj: str) -> None:
+    _fam, obj_id = parse_dynamic(uid)
+    assert obj_id == obj
+
+
+async def test_guest_totals(hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry) -> None:
+    """RAM gesamt für VMs und LXCs, Datenträger gesamt nur für LXCs (aus ``max``)."""
+    services = fake_api.responses["/api/monitor64/hosts/uid-srv"]["services"]
+    ct = next(s for s in services if s["key"] == "ct:105")
+    next(m for m in ct["metrics"] if m["name"] == "mem")["max"] = 2147483648
+    ct["metrics"].append(_m("disk", 5.77, "%", max=21474836480))
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+    mem = hass.states.get(_eid(hass, e, "sensor", "guest_uid-srv/ct:105_mem_total"))
+    assert mem.attributes["friendly_name"].endswith("RAM total")
+    assert float(mem.state) == pytest.approx(2.1, abs=0.1)
+    assert float(hass.states.get(_eid(hass, e, "sensor", "guest_uid-srv/ct:105_disk_total")).state) == pytest.approx(
+        21.5, abs=0.1
+    )
+    # VM ohne max: keine Gesamtwerte
+    assert _eid(hass, e, "sensor", "guest_uid-srv/vm:101_mem_total") is None
+    assert _eid(hass, e, "sensor", "guest_uid-srv/vm:101_disk_total") is None

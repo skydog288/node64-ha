@@ -34,7 +34,11 @@ MODELS = {"vm": "VM", "lxc": "LXC", "ct": "LXC", "ctr": "Docker-Container"}
 
 @dataclass(frozen=True)
 class GuestMetric:
-    """Messwert eines Gasts; ``api_unit`` muss zur Antwort der Node passen."""
+    """Messwert eines Gasts; ``api_unit`` muss zur Antwort der Node passen.
+
+    Mit ``of`` ist es die Bezugsgröße (``max``) dieses Messwerts statt eines eigenen Werts,
+    z. B. RAM gesamt aus ``mem``; ``api_unit`` gilt dann für ``of``.
+    """
 
     api_unit: str | None
     unit: str | None = None
@@ -43,6 +47,7 @@ class GuestMetric:
     suggested_unit: str | None = None
     precision: int | None = None
     icon: str | None = None
+    of: str | None = None
 
 
 # Name der Messgröße bei der Node -> Sensor; Name unter entity.sensor.guest_<name>
@@ -50,6 +55,14 @@ GUEST_METRICS: dict[str, GuestMetric] = {
     "cpu": GuestMetric("%", PERCENTAGE, precision=1, icon="mdi:cpu-64-bit"),
     "mem": GuestMetric("%", PERCENTAGE, precision=1, icon="mdi:memory"),
     "disk": GuestMetric("%", PERCENTAGE, precision=1, icon="mdi:harddisk"),
+    "mem_total": GuestMetric(
+        "%", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
+        suggested_unit=UnitOfInformation.GIGABYTES, precision=1, icon="mdi:memory", of="mem",
+    ),
+    "disk_total": GuestMetric(
+        "%", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
+        suggested_unit=UnitOfInformation.GIGABYTES, precision=1, icon="mdi:harddisk", of="disk",
+    ),
     "mem_used": GuestMetric(
         "B", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE, enabled=False,
         suggested_unit=UnitOfInformation.MEBIBYTES, precision=0,
@@ -92,10 +105,13 @@ def compact(svc: dict) -> dict[str, Any]:
     """Nur die Felder eines Gasts, die die Entitäten brauchen."""
     metrics: dict[str, Any] = {}
     units: dict[str, Any] = {}
+    maxes: dict[str, Any] = {}  # Bezugsgröße eines Messwerts, z. B. RAM oder Speicher gesamt in B
     for m in svc.get("metrics") or []:
         if isinstance(m, dict) and isinstance(m.get("name"), str):
             metrics[m["name"]] = m.get("value")
             units[m["name"]] = m.get("unit")
+            if m.get("max") is not None:
+                maxes[m["name"]] = m["max"]
     return {
         "key": str(svc["key"]),
         "name": _name(svc),
@@ -107,6 +123,7 @@ def compact(svc: dict) -> dict[str, Any]:
         "vanished": svc.get("vanished") is True,
         "metrics": metrics,
         "units": units,
+        "maxes": maxes,
     }
 
 
@@ -162,11 +179,11 @@ def is_guest_ident(entry_id: str, value: str) -> bool:
     return value.startswith(f"{entry_id}_guest_")
 
 
-def _metric(name: str) -> Callable[[dict | None], Any]:
+def _metric(name: str, of: str | None = None) -> Callable[[dict | None], Any]:
     def read(guest: dict | None) -> Any:
         if not guest:
             return None
-        v = (guest.get("metrics") or {}).get(name)
+        v = (guest.get("maxes") or {}).get(of) if of else (guest.get("metrics") or {}).get(name)
         if not isinstance(v, (int, float)) or isinstance(v, bool):
             return None
         return v
@@ -191,9 +208,12 @@ def build_guest_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Ite
             icon="mdi:server-network", device=dev,
         )
         for name, spec in GUEST_METRICS.items():
-            if name not in guest["metrics"] or guest["units"].get(name) != spec.api_unit:
+            src = spec.of or name
+            if src not in guest["metrics"] or guest["units"].get(src) != spec.api_unit:
                 continue
-            read = _metric(name)
+            if spec.of and _metric(name, spec.of)(guest) is None:
+                continue  # keine Bezugsgröße
+            read = _metric(name, spec.of)
             yield N64Sensor(
                 c, f"guest_{gid}_{name}", f"guest_{name}", "monitor64",
                 lambda data, g=_g, r=read: r(g(data)),
