@@ -49,6 +49,7 @@ class GuestMetric:
 GUEST_METRICS: dict[str, GuestMetric] = {
     "cpu": GuestMetric("%", PERCENTAGE, precision=1, icon="mdi:cpu-64-bit"),
     "mem": GuestMetric("%", PERCENTAGE, precision=1, icon="mdi:memory"),
+    "disk": GuestMetric("%", PERCENTAGE, precision=1, icon="mdi:harddisk"),
     "mem_used": GuestMetric(
         "B", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE, enabled=False,
         suggested_unit=UnitOfInformation.MEBIBYTES, precision=0,
@@ -244,16 +245,16 @@ def _attrs(guest: dict | None) -> dict | None:
 
 
 def hosts_to_poll(
-    hosts_data: Any, known: set[str], probe: bool, guests: bool, containers: bool
+    hosts_data: Any, known: set[str], probe: bool, guests: bool, containers: bool, storage: bool = False
 ) -> list[str]:
     """Hosts, deren Details abgefragt werden.
 
     Proxmox-Hosts immer (Netzwerk-Schnittstellen), Hosts mit Kachelwerten immer (Kachel,
-    Datenträger), Docker-Hosts mit Containern, bekannte Gast-Hosts; beim Prüflauf alle –
-    solange Gäste überhaupt gewünscht sind.
+    Datenträger), Docker-Hosts mit Containern, bekannte Hosts mit Gästen oder Speicher;
+    beim Prüflauf alle – solange Gäste oder Speicher überhaupt gewünscht sind.
     """
     from .tiles import has_tiles  # spät: tiles -> guests
-    any_guests = guests or containers
+    any_details = guests or containers or storage
     out = []
     for host in as_list(hosts_data, "hosts"):
         hid = ident(host)
@@ -264,7 +265,7 @@ def hosts_to_poll(
             kind == "pve"
             or has_tiles(host)
             or (kind == "docker" and containers)
-            or (any_guests and (probe or hid in known))
+            or (any_details and (probe or hid in known))
         ):
             out.append(hid)
     return out

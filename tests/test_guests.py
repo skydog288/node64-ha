@@ -13,7 +13,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from custom_components.node64 import async_remove_config_entry_device
 from custom_components.node64.api import Node64ApiError
 from custom_components.node64.cleanup import MISSES_BEFORE_REMOVAL, parse_dynamic
-from custom_components.node64.const import CONF_MONITOR_CONTAINERS, CONF_MONITOR_GUESTS, DOMAIN
+from custom_components.node64.const import (
+    CONF_MONITOR_CONTAINERS,
+    CONF_MONITOR_GUESTS,
+    CONF_MONITOR_STORAGE,
+    DOMAIN,
+)
 
 from .conftest import ENTRY_DATA, FakeNode64Api
 
@@ -107,10 +112,10 @@ async def test_docker_containers_with_option(hass: HomeAssistant, fake_api: Fake
 
 
 async def test_guests_off_polls_only_proxmox(hass: HomeAssistant, fake_api: FakeNode64Api) -> None:
-    entry = _entry(**{CONF_MONITOR_GUESTS: False, CONF_MONITOR_CONTAINERS: False})
+    entry = _entry(**{CONF_MONITOR_GUESTS: False, CONF_MONITOR_CONTAINERS: False, CONF_MONITOR_STORAGE: False})
     await _setup(hass, entry)
 
-    # Ohne Gäste nur noch der Proxmox-Host (Netzwerk-Schnittstellen), kein Prüflauf über alle Hosts
+    # Ohne Gäste und Speicher nur noch der Proxmox-Host (Netzwerk-Schnittstellen), kein Prüflauf über alle Hosts
     assert [p for _m, p, _j in fake_api.calls if p.startswith("/api/monitor64/hosts/")] == [DETAIL]
     assert _eid(hass, entry, "sensor", "iface_uid-srv/if:nic0_in")
     assert _device(hass, entry, f"guest_{VM}") is None

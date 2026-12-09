@@ -1,0 +1,234 @@
+"""Speicher, Laufwerke und Backup-Jobs eines Monitor64-Hosts als Sensoren am Host-Gerät.
+
+Alles steht als Dienst in ``/api/monitor64/hosts/{uid}`` – demselben Endpunkt wie die Gäste:
+
+* Speicher (``STORAGE_KINDS``): Dateisysteme, Proxmox-Storages, PBS-Datastores, ZFS-Pools
+  und Volumes/Speicherpools eines NAS; Messwerte ``used`` (%), ``free`` (B) usw.
+* Laufwerke (``kind: "disk"``): SMART- bzw. SNMP-Werte wie Temperatur und Verschleiß.
+* Jobs (``kind: "job"``): Garbage Collection, Prune, Verify und Sync eines Proxmox Backup
+  Servers; Messwerte ``age`` (h seit dem letzten Lauf) und ``failed``.
+
+Jeder Dienst bekommt außerdem einen Problem-Sensor aus dem Zustand, den die Node selbst
+bewertet (Schwellen, SMART, ZFS-Zustand, fehlgeschlagener Job).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs
+
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
+from homeassistant.const import PERCENTAGE, UnitOfInformation, UnitOfTemperature, UnitOfTime
+from homeassistant.helpers.entity import EntityCategory
+
+from .guests import compact
+from .helpers import as_list, state_ok
+
+if TYPE_CHECKING:
+    from .coordinator import Node64Coordinator
+    from .entity import Node64Entity
+
+DATASET = "monitor_storage"  # Coordinator-Schlüssel: {host-uid: [Dienst, ...]}
+
+STORAGE = "storage"
+DRIVE = "drive"
+JOB = "job"
+
+# Art des Dienstes bei der Node -> Gruppe
+KIND_GROUPS: dict[str, str] = {
+    "fs": STORAGE,
+    "store": STORAGE,
+    "ds": STORAGE,
+    "zfs": STORAGE,
+    "raid": STORAGE,
+    "disk": DRIVE,
+    "job": JOB,
+}
+# Vorsatz im Namen eines Speichers; der Rest kommt aus dem Schlüssel ("zfs:rpool" -> "ZFS rpool")
+STORAGE_PREFIX = {"fs": "FS", "store": "Storage", "ds": "Datastore", "zfs": "ZFS", "raid": "Pool"}
+# Art eines PBS-Jobs ("job:gc:…") -> Name
+JOB_NAMES = {"gc": "Garbage Collection", "prune": "Prune", "verify": "Verify", "sync": "Sync"}
+# trend_days: so viele Tage meldet die Node, wenn kein Trend absehbar ist
+NO_TREND_DAYS = 1_000_000
+
+
+@dataclass(frozen=True)
+class SvcMetric:
+    """Messwert eines Dienstes; ``api_unit`` muss zur Antwort der Node passen."""
+
+    api_unit: str | None
+    unit: str | None = None
+    device_class: SensorDeviceClass | None = None
+    enabled: bool = True
+    suggested_unit: str | None = None
+    precision: int | None = None
+    icon: str | None = None
+    category: EntityCategory | None = None
+
+
+# Gruppe -> Messgröße bei der Node -> Sensor; Name unter entity.sensor.svc_<messgröße> ("{name} …")
+METRICS: dict[str, dict[str, SvcMetric]] = {
+    STORAGE: {
+        "used": SvcMetric("%", PERCENTAGE, precision=1, icon="mdi:harddisk"),
+        "free": SvcMetric(
+            "B", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
+            suggested_unit=UnitOfInformation.GIGABYTES, precision=1, icon="mdi:harddisk",
+        ),
+        "frag": SvcMetric("%", PERCENTAGE, enabled=False, precision=0, icon="mdi:puzzle-outline"),
+        "trend_days": SvcMetric(
+            "d", UnitOfTime.DAYS, SensorDeviceClass.DURATION, enabled=False, precision=0,
+            icon="mdi:chart-line",
+        ),
+    },
+    DRIVE: {
+        "temp": SvcMetric("°C", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, precision=0),
+        "wear": SvcMetric("%", PERCENTAGE, precision=0, icon="mdi:gauge"),
+        "realloc": SvcMetric(None, enabled=False, icon="mdi:harddisk-remove", category=EntityCategory.DIAGNOSTIC),
+        "media_err": SvcMetric(None, enabled=False, icon="mdi:alert", category=EntityCategory.DIAGNOSTIC),
+        "crc": SvcMetric(None, enabled=False, icon="mdi:alert", category=EntityCategory.DIAGNOSTIC),
+    },
+    JOB: {
+        "age": SvcMetric("h", UnitOfTime.HOURS, SensorDeviceClass.DURATION, precision=1, icon="mdi:history"),
+        "failed": SvcMetric(None, enabled=False, icon="mdi:alert-circle"),
+    },
+}
+
+# Endungen der uids je Dienst (für das Aufräumen)
+SVC_SUFFIXES = ("_problem", *sorted({f"_{m}" for group in METRICS.values() for m in group}))
+
+
+def svc_id(hid: str, key: str) -> str:
+    """Kennung eines Dienstes: Host-uid und Dienst-Schlüssel, z. B. ``uid/ds:backup``."""
+    return f"{hid}/{key}"
+
+
+def _i18n_param(text: Any) -> str | None:
+    """``i18n:monitor64.svc.fs?name=%2Fvolume1`` -> ``/volume1``; sonst None."""
+    if not isinstance(text, str) or not text.startswith("i18n:") or "?" not in text:
+        return None
+    values = parse_qs(text.split("?", 1)[1]).get("name")
+    return values[0] if values else None
+
+
+def _raw_name(svc: dict) -> str | None:
+    for k in ("custom_name", "name"):
+        v = svc.get(k)
+        if isinstance(v, str) and v:
+            return _i18n_param(v) or (None if v.startswith("i18n:") else v)
+    return None
+
+
+def svc_label(svc: dict) -> str:
+    """Anzeigename eines Dienstes für die Namen seiner Sensoren."""
+    kind = str(svc.get("kind") or "")
+    key = str(svc["key"])
+    rest = key.split(":", 1)[1] if ":" in key else key
+    if KIND_GROUPS.get(kind) == STORAGE:
+        name = rest
+        if kind == "fs" and (custom := svc.get("custom_name")) and not str(custom).startswith("i18n:"):
+            name = str(custom)  # eigener Name aus Monitor64
+        return f"{STORAGE_PREFIX[kind]} {name}"
+    if kind == "job":
+        job_type = rest.split(":", 1)[0]
+        name = _raw_name(svc) or rest.split(":", 1)[-1]
+        return f"{JOB_NAMES.get(job_type, job_type.capitalize())} {name}"
+    return _raw_name(svc) or rest
+
+
+def storage_services(detail: Any) -> list[dict[str, Any]]:
+    """Speicher, Laufwerke und Jobs aus der Antwort von ``/api/monitor64/hosts/{uid}``."""
+    out = []
+    for svc in as_list(detail, "services"):
+        group = KIND_GROUPS.get(svc.get("kind"))
+        if group is None or not svc.get("key") or svc.get("guest"):
+            continue
+        item = compact(svc)
+        item["group"] = group
+        item["name"] = svc_label(svc)
+        out.append(item)
+    return out
+
+
+def find_svc(data: dict | None, hid: str, key: str) -> dict | None:
+    for s in ((data or {}).get(DATASET) or {}).get(hid) or []:
+        if s.get("key") == key:
+            return s
+    return None
+
+
+def current_svc_ids(data: dict | None, errors: dict[str, str]) -> set[str] | None:
+    """Dienste im aktuellen Abruf für das Aufräumen; None = keine verlässlichen Daten.
+
+    Leer ist verlässlich – bei Abruffehlern führt der Coordinator den letzten Stand weiter.
+    """
+    data = data or {}
+    if data.get("monitor_hosts") is None or "monitor_hosts" in errors:
+        return None
+    return {svc_id(hid, s["key"]) for hid, items in (data.get(DATASET) or {}).items() for s in items}
+
+
+def _number(v: Any) -> float | int | None:
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def read_metric(data: dict | None, hid: str, key: str, name: str) -> float | int | None:
+    v = _number(((find_svc(data, hid, key) or {}).get("metrics") or {}).get(name))
+    if name == "trend_days" and v is not None and v >= NO_TREND_DAYS:
+        return None  # kein Trend absehbar
+    return v
+
+
+def _items(c: Node64Coordinator, host_names: dict[str, str]) -> Iterable[tuple[str, dict]]:
+    for hid, items in ((c.data or {}).get(DATASET) or {}).items():
+        if hid in host_names:
+            for item in items:
+                yield hid, item
+
+
+def build_svc_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Iterable[Node64Entity]:
+    from .entity import N64Sensor  # spät: entity -> coordinator -> storage
+
+    for hid, item in _items(c, host_names):
+        key = item["key"]
+        for name, spec in METRICS[item["group"]].items():
+            if name not in item["metrics"] or item["units"].get(name) != spec.api_unit:
+                continue
+            yield N64Sensor(
+                c, f"svc_{svc_id(hid, key)}_{name}", (f"svc_{name}", item["name"]), "monitor64",
+                lambda data, hid=hid, key=key, name=name: read_metric(data, hid, key, name),
+                unit=spec.unit, device_class=spec.device_class,
+                state_class=SensorStateClass.MEASUREMENT, enabled=spec.enabled,
+                suggested_unit=spec.suggested_unit, precision=spec.precision,
+                icon=spec.icon, category=spec.category,
+                sub=hid, sub_name=host_names[hid],
+            )
+
+
+def build_svc_binary_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Iterable[Node64Entity]:
+    from .entity import N64Binary
+
+    for hid, item in _items(c, host_names):
+        key = item["key"]
+
+        def _problem(data: dict, hid: str = hid, key: str = key) -> bool | None:
+            svc = find_svc(data, hid, key)
+            ok = state_ok({"state": svc.get("state")}) if svc else None
+            return None if ok is None else not ok
+
+        yield N64Binary(
+            c, f"svc_{svc_id(hid, key)}_problem", ("svc_problem", item["name"]), "monitor64",
+            _problem,
+            attrs_fn=lambda data, hid=hid, key=key: _attrs(find_svc(data, hid, key)),
+            device_class=BinarySensorDeviceClass.PROBLEM,
+            sub=hid, sub_name=host_names[hid],
+        )
+
+
+def _attrs(svc: dict | None) -> dict | None:
+    if not svc:
+        return None
+    out = {k: svc[k] for k in ("key", "kind", "state") if svc.get(k) not in (None, "")}
+    return out or None

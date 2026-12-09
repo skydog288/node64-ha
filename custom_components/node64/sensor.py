@@ -31,6 +31,7 @@ from .helpers import (
     unix_dt,
 )
 from .interfaces import build_iface_sensors
+from .storage import build_svc_sensors
 from .tiles import DISK, build_tile_sensors
 
 LATENCY_KEYS = ("last_latency_ms", "last_ms", "latency_ms", "response_ms", "duration_ms", "rtt_ms", "response_time_ms")
@@ -224,6 +225,7 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             )
     yield from build_iface_sensors(c, dev_names)
     yield from build_tile_sensors(c, dev_names)
+    yield from build_svc_sensors(c, dev_names)
     yield from build_guest_sensors(c, dev_names)
 
     # --- Zertifikate --------------------------------------------------

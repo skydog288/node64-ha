@@ -27,6 +27,7 @@ from .helpers import (
     state_text,
 )
 from .sensor import host_device_names
+from .storage import build_svc_binary_sensors
 
 WARN_DAYS = 14
 
@@ -130,6 +131,7 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             device_class=BinarySensorDeviceClass.PROBLEM,
             sub=hid, sub_name=dev_names[hid],
         )
+    yield from build_svc_binary_sensors(c, dev_names)
     yield from build_guest_binary_sensors(c, dev_names)
 
     # --- Zertifikate --------------------------------------------------

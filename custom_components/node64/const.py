@@ -11,6 +11,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_ALLOW_WRITE = "allow_write"  # schreibende Aufrufe über node64.api_call
 CONF_MONITOR_GUESTS = "monitor_guests"  # VMs und LXCs als Geräte
 CONF_MONITOR_CONTAINERS = "monitor_containers"  # Docker-Container als Geräte
+CONF_MONITOR_STORAGE = "monitor_storage"  # Speicher, Laufwerke und Backup-Jobs je Host
 CONF_INHERIT_AREA = "inherit_area"  # neue Geräte erben Bereich und Labels (areas.py)
 
 DEFAULT_PORT = 8080
@@ -19,6 +20,7 @@ MIN_SCAN_INTERVAL = 15
 MAX_SCAN_INTERVAL = 900
 DEFAULT_MONITOR_GUESTS = True
 DEFAULT_MONITOR_CONTAINERS = False
+DEFAULT_MONITOR_STORAGE = True
 DEFAULT_INHERIT_AREA = False
 
 # Name im Coordinator -> Pfad der lokalen Node64-API
@@ -40,7 +42,7 @@ ENDPOINTS: dict[str, str] = {
 METRICS_PATH = "/api/metrics"
 # Host mit Diensten (darunter die Gäste); {uid} wird URL-kodiert eingesetzt
 MONITOR_HOST_PATH = "/api/monitor64/hosts/{uid}"
-# Alle n Zyklen werden alle Hosts auf Gäste geprüft, sonst nur bekannte Gast-Hosts
+# Alle n Zyklen werden alle Hosts auf Gäste und Speicher geprüft, sonst nur bekannte Hosts damit
 GUEST_PROBE_EVERY = 30
 # Fehler beim Abruf der Details eines Hosts: errors["monitor_host_detail:<uid>"]
 DETAIL_ERROR = "monitor_host_detail"

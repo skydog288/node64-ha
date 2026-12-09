@@ -24,9 +24,11 @@ from .api import (
 from .const import (
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_GUESTS,
+    CONF_MONITOR_STORAGE,
     CONF_SCAN_INTERVAL,
     DEFAULT_MONITOR_CONTAINERS,
     DEFAULT_MONITOR_GUESTS,
+    DEFAULT_MONITOR_STORAGE,
     DEFAULT_SCAN_INTERVAL,
     DETAIL_ERROR,
     DOMAIN,
@@ -41,6 +43,7 @@ from .const import (
 from .guests import DATASET as GUESTS, guest_services, hosts_to_poll
 from .helpers import as_list, find_module, first, ident, parse_prometheus
 from .interfaces import DATASET as IFACES, IFACE_HOST_KINDS, iface_services
+from .storage import DATASET as STORAGE, storage_services
 from .tiles import DATASET as TILES, DISK, disk_from_detail, tile_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -68,7 +71,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._sem = asyncio.Semaphore(4)
         self.known_uids: set[str] = set()  # unique_ids der angelegten Entitäten
         self._slow_due: dict[str, float] = {}  # langsame Endpunkte: nächster Abruf (Unix-Zeit)
-        self._guest_hosts: set[str] = set()  # Hosts, die beim letzten Abruf Gäste hatten
+        self._guest_hosts: set[str] = set()  # Hosts, die beim letzten Abruf Gäste oder Speicher hatten
 
     async def _fetch(self, name: str, path: str, text: bool = False) -> Any:
         async with self._sem:
@@ -138,25 +141,27 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _update_host_details(
         self, data: dict[str, Any], old: dict[str, Any], errors: dict[str, str]
     ) -> dict[str, Any]:
-        """Details der Monitor64-Hosts: Gäste, Netzwerk-Schnittstellen (Proxmox), Kachelwerte und Datenträger.
+        """Details der Monitor64-Hosts: Gäste, Netzwerk-Schnittstellen (Proxmox), Kachelwerte, Datenträger,
+        Speicher, Laufwerke und Backup-Jobs.
 
         Gäste sind None, wenn sie in den Optionen ganz ausgeschaltet sind.
         """
         opts = self.entry.options
         guests = opts.get(CONF_MONITOR_GUESTS, DEFAULT_MONITOR_GUESTS)
         containers = opts.get(CONF_MONITOR_CONTAINERS, DEFAULT_MONITOR_CONTAINERS)
+        storage = opts.get(CONF_MONITOR_STORAGE, DEFAULT_MONITOR_STORAGE)
         want_guests = guests or containers
         if data.get("monitor_hosts") is None:
-            return {GUESTS: None if not want_guests else {}, IFACES: {}, TILES: {}, DISK: {}}
-        old_sets = {name: old.get(name) or {} for name in (GUESTS, IFACES, TILES, DISK)}
+            return {GUESTS: None if not want_guests else {}, IFACES: {}, TILES: {}, DISK: {}, STORAGE: {}}
+        old_sets = {name: old.get(name) or {} for name in (GUESTS, IFACES, TILES, DISK, STORAGE)}
         kinds = {ident(h): h.get("kind") for h in as_list(data["monitor_hosts"], "hosts")}
         probe = self._cycle % GUEST_PROBE_EVERY == 1
-        hids = hosts_to_poll(data["monitor_hosts"], self._guest_hosts, probe, guests, containers)
+        hids = hosts_to_poll(data["monitor_hosts"], self._guest_hosts, probe, guests, containers, storage)
         results = await asyncio.gather(
             *(self._fetch(GUESTS, MONITOR_HOST_PATH.format(uid=quote(h, safe=""))) for h in hids),
             return_exceptions=True,
         )
-        out: dict[str, dict[str, Any]] = {GUESTS: {}, IFACES: {}, TILES: {}, DISK: {}}
+        out: dict[str, dict[str, Any]] = {GUESTS: {}, IFACES: {}, TILES: {}, DISK: {}, STORAGE: {}}
         for hid, res in zip(hids, results, strict=True):
             if isinstance(res, Node64AuthError):
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from res
@@ -176,9 +181,13 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 out[TILES][hid] = tiles
             if (disk := disk_from_detail(res)) is not None:
                 out[DISK][hid] = disk
+            svcs = storage_services(res) if storage else []
+            if svcs:
+                out[STORAGE][hid] = svcs
             items = guest_services(res, guests, containers) if want_guests else []
             if items:
                 out[GUESTS][hid] = items
+            if items or svcs:
                 self._guest_hosts.add(hid)
             else:
                 self._guest_hosts.discard(hid)
