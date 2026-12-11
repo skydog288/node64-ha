@@ -1,8 +1,9 @@
 """Node64 im lokalen Netz finden.
 
-Node64 kündigt sich (noch) nicht per mDNS an. Diese Suche läuft deshalb nur auf
-Knopfdruck im Einrichtungsdialog: Sie prüft die IPv4-Netze, an denen Home
-Assistant hängt (höchstens das /24 um die eigene Adresse), auf dem Node64-Port.
+Neuere Nodes kündigen sich per Zeroconf an (``_node64._tcp``, siehe config_flow.py).
+Für ältere Nodes und Netze ohne mDNS gibt es diese Suche auf Knopfdruck im
+Einrichtungsdialog: Sie prüft die IPv4-Netze, an denen Home Assistant hängt
+(höchstens das /24 um die eigene Adresse), auf dem Node64-Port.
 
 Als Node64 gilt ein Gerät nur, wenn *beides* passt:
 1. ``/api/health`` antwortet ohne Anmeldung mit JSON samt ``version`` und

@@ -30,20 +30,23 @@ from .coordinator import Node64Coordinator
 from .helpers import api_error
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
-ATTR_NODE = "node"  # veraltet: Host oder Titel als Text
 READ_METHODS = {"GET"}
 WRITE_METHODS = {"POST", "PUT", "DELETE"}
 
 TARGET_SCHEMA = {
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
-    vol.Optional(ATTR_NODE): cv.string,
 }
 
 
 def get_coordinator(hass: HomeAssistant, call: ServiceCall) -> Node64Coordinator:
-    """Die gewünschte Node: per config_entry_id, (veraltet) per Host/Titel oder die einzige geladene."""
+    """Die gewünschte Node einer Aktion: per config_entry_id oder die einzige geladene."""
+    return pick_coordinator(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+
+
+def pick_coordinator(hass: HomeAssistant, entry_id: str | None) -> Node64Coordinator:
+    """Node per config_entry_id oder die einzige geladene (auch für die WebSocket-Befehle)."""
     loaded = [e for e in hass.config_entries.async_entries(DOMAIN) if e.state is ConfigEntryState.LOADED]
-    if entry_id := call.data.get(ATTR_CONFIG_ENTRY_ID):
+    if entry_id:
         for e in loaded:
             if e.entry_id == entry_id:
                 return e.runtime_data
@@ -51,15 +54,6 @@ def get_coordinator(hass: HomeAssistant, call: ServiceCall) -> Node64Coordinator
             translation_domain=DOMAIN,
             translation_key="entry_not_loaded",
             translation_placeholders={"entry_id": entry_id},
-        )
-    if wanted := call.data.get(ATTR_NODE):
-        for e in loaded:
-            if wanted in (e.entry_id, e.title, e.data.get("host")):
-                return e.runtime_data
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="node_not_found",
-            translation_placeholders={"node": wanted},
         )
     if not loaded:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_node_loaded")

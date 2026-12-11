@@ -319,7 +319,7 @@ async def test_service_api_call(
         )
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
-            DOMAIN, "api_call", {"method": "GET", "path": "/api/version", "node": "gibtsnicht"},
+            DOMAIN, "api_call", {"method": "GET", "path": "/api/version", "config_entry_id": "gibtsnicht"},
             blocking=True, return_response=True,
         )
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import ipaddress
 import logging
 from typing import Any
 
@@ -57,6 +58,14 @@ async def validate_connection(hass: HomeAssistant, data: Mapping[str, Any]) -> t
         return "unknown", None
     node_id = first(first(status, "node"), "id")
     return None, (str(node_id) if node_id else None)
+
+
+def _is_ip(host: Any) -> bool:
+    try:
+        ipaddress.ip_address(str(host))
+    except ValueError:
+        return False
+    return True
 
 
 def _connection_schema(defaults: Mapping[str, Any], *, api_key_required: bool) -> vol.Schema:
@@ -125,8 +134,13 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         host, port = discovery_info.host, discovery_info.port or DEFAULT_PORT
         if node_id := props.get("id"):
             await self.async_set_unique_id(node_id)
-            # Bekannte Node unter neuer Adresse: Adresse still aktualisieren
-            self._abort_if_unique_id_configured(updates={CONF_HOST: host, CONF_PORT: port})
+            # Bekannte Node unter neuer Adresse: Adresse still aktualisieren – einen
+            # eingetragenen Hostnamen (z. B. node64.lan) aber nicht durch die IP ersetzen
+            updates: dict[str, Any] = {CONF_PORT: port}
+            known = next((e for e in self._async_current_entries() if e.unique_id == node_id), None)
+            if known is None or _is_ip(known.data.get(CONF_HOST)):
+                updates[CONF_HOST] = host
+            self._abort_if_unique_id_configured(updates=updates)
         else:
             self._async_abort_entries_match({CONF_HOST: host, CONF_PORT: port})
         ssl = str(props.get("https", "1")).lower() in ("1", "true", "yes")

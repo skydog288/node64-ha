@@ -183,6 +183,20 @@ async def test_zeroconf_known_node_updates_address(hass: HomeAssistant, fake_api
     assert entry.data["host"] == "192.0.2.77"  # neue IP übernommen
 
 
+async def test_zeroconf_keeps_hostname(hass: HomeAssistant, fake_api: FakeNode64Api) -> None:
+    """Ein eingetragener Hostname bleibt; nur der Port wird übernommen."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=NODE_ID, data={**ENTRY_DATA, "host": "node64.lan", "port": 8443}, minor_version=3
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=_zc("192.0.2.77", id=NODE_ID)
+    )
+    assert result["reason"] == "already_configured"
+    assert entry.data["host"] == "node64.lan"
+    assert entry.data["port"] == 8080
+
+
 async def test_zeroconf_without_id_matches_address(hass: HomeAssistant, fake_api: FakeNode64Api) -> None:
     MockConfigEntry(domain=DOMAIN, unique_id="x", data=dict(ENTRY_DATA), minor_version=3).add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(

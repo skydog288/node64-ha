@@ -6,6 +6,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
+import voluptuous as vol
 
 from custom_components.node64.api import (
     Node64ApiError,
@@ -117,8 +118,9 @@ async def test_target_by_config_entry(hass: HomeAssistant, fake_api: FakeNode64A
     with pytest.raises(ServiceValidationError, match="Several nodes"):
         await _call(hass, {"method": "GET", "path": "/api/version"})
     assert (await _call(hass, {"method": "GET", "path": "/api/version", "config_entry_id": second.entry_id}))["data"]
-    # veraltetes Feld "node" funktioniert weiter
-    assert (await _call(hass, {"method": "GET", "path": "/api/version", "node": "192.0.2.16"}))["data"]
+    # Das Feld "node" (bis 0.10) gibt es nicht mehr
+    with pytest.raises(vol.Invalid):
+        await _call(hass, {"method": "GET", "path": "/api/version", "node": "192.0.2.16"})
     with pytest.raises(ServiceValidationError):
         await _call(hass, {"method": "GET", "path": "/api/version", "config_entry_id": "gibtsnicht"})
 

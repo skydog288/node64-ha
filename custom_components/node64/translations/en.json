@@ -633,9 +633,6 @@
     "entry_not_loaded": {
       "message": "Node64 entry {entry_id} is not loaded."
     },
-    "node_not_found": {
-      "message": "Node64 {node} not found."
-    },
     "no_node_loaded": {
       "message": "No Node64 instance is loaded."
     },
