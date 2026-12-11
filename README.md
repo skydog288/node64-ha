@@ -87,9 +87,9 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | Node64 (Haupt) | Version, API erreichbar, Laufzeit, Startzeit, freier Speicher, Abgleich mit dem ipv64-Hub, je Modul „läuft“/„Fehler“ + **Schalter**, Button „Daten aktualisieren“ |
 | Healthchecks | je Check ein Binärsensor (up/down, pausiert = unbekannt) + Antwortzeit + Button „jetzt prüfen“; Zähler gesamt/gestört/ok, „irgendein Check gestört“, offene Störungen |
 | Monitor64 | je Host ein eigenes Gerät (erkannt über die uid) mit Zustand, Problem, CPU/RAM/Festplatte in %, Dienste, Probleme; Übersicht (Dienste je Zustand, offene/unquittierte Probleme) |
-| Monitor64-Proxmox-Hosts | zusätzlich am Host-Gerät je Netzwerk-Schnittstelle (z. B. `nic0`, `vmbr0`) eingehend/ausgehend in Mbit/s; deaktiviert: Auslastung in % |
+| Monitor64-Proxmox-Hosts und NAS | zusätzlich am Host-Gerät je Netzwerk-Schnittstelle (z. B. `nic0`, `vmbr0`, `eth0`) eingehend/ausgehend in Mbit/s; deaktiviert: Auslastung in % |
 | Monitor64-Kachelwerte | je Dienst, den du in Monitor64 auf die Kachel eines Hosts gelegt hast (z. B. Toner), ein Sensor am Host-Gerät |
-| Monitor64-Speicher und -Jobs | am Host-Gerät je Datastore, Proxmox-Storage, ZFS-Pool, Volume und Dateisystem: belegt in %, frei, gesamt, Problem; RAM gesamt, Systemtemperatur (z. B. NAS), verfügbare Updates (Proxmox VE/PBS); je Laufwerk: Temperatur, Verschleiß, Problem; je PBS-Job (Garbage Collection, Prune, Verify, Sync): Problem, letzter Lauf vor; deaktiviert: Trend „voll in“, Fragmentierung, SMART-Zähler, Fehlschläge |
+| Monitor64-Speicher und -Jobs | am Host-Gerät je Datastore, Proxmox-Storage, ZFS-Pool, Volume und Dateisystem: belegt in %, frei, gesamt, Problem; RAM gesamt, Systemtemperatur (z. B. NAS), verfügbare Updates (Proxmox VE/PBS), Laufzeit und Hardware-Zustand (NAS); je Laufwerk: Temperatur, Verschleiß, Problem; je PBS-Job (Garbage Collection, Prune, Verify, Sync): Problem, letzter Lauf vor; je in Monitor64 übernommenem VM-/LXC-Backup: Problem, letztes Backup vor, Snapshots; deaktiviert: Trend „voll in“, Fragmentierung, SMART-Zähler, Fehlschläge |
 | Monitor64-Gäste | je VM, LXC und (optional) Docker-Container ein eigenes Gerät unter seinem Host: Zustand, läuft, CPU und RAM in %, RAM gesamt, Netzwerk ein/aus, bei LXCs Datenträger in % und gesamt; deaktiviert: RAM belegt, Lesen/Schreiben, Neustarts |
 | DNS64 | Anfragen, blockiert, Cache, Clients, Upstream-Antwortzeit, Domains in Blocklisten, „Filter pausiert“, Router |
 | DynDNS64 | IPv4/IPv6-Adresse, letzte Änderung, Updates (24 h), „ohne Route“ |
@@ -110,8 +110,9 @@ für Proxmox- und Docker-Hosts ab sowie für alle Hosts, bei denen sie schon Gä
 30 Abrufe (und beim Start) prüft sie alle Hosts einmal. Fällt die Abfrage eines Hosts aus, bleibt der
 letzte Stand stehen.
 
-Aus demselben Endpunkt kommen die Netzwerk-Schnittstellen von Proxmox-Hosts. Sie werden immer
-abgefragt, auch wenn die Gäste ausgeschaltet sind. Switches und Router bekommen keine
+Aus demselben Endpunkt kommen die Netzwerk-Schnittstellen von Proxmox-Hosts (PVE und PBS) und NAS.
+Bei Proxmox VE werden sie immer abgefragt, auch wenn die Gäste ausgeschaltet sind; PBS und NAS laufen
+über ihre Speicher-Sensoren mit. Switches und Router bekommen keine
 Schnittstellen-Sensoren, weil sie oft Dutzende Ports haben.
 
 ### Speicher, Laufwerke, Backup-Jobs und Systemwerte
@@ -119,9 +120,12 @@ Schnittstellen-Sensoren, weil sie oft Dutzende Ports haben.
 Ebenfalls aus den Host-Details: Datastores eines Proxmox Backup Servers, Storages und ZFS-Pools eines
 Proxmox-Hosts, Volumes eines NAS und die Dateisysteme eines Hosts werden je ein Satz Sensoren am
 Host-Gerät (belegt in %, frei, gesamt), Laufwerke liefern Temperatur und Verschleiß, die Jobs eines PBS
-(Garbage Collection, Prune, Verify, Sync) die Zeit seit dem letzten Lauf. Dazu kommen RAM gesamt,
-Systemtemperaturen (z. B. eines NAS) und die Zahl verfügbarer Updates (Proxmox VE und PBS), soweit
-Monitor64 sie für den Host liefert. Jeder dieser Dienste außer RAM hat
+(Garbage Collection, Prune, Verify, Sync) die Zeit seit dem letzten Lauf. Backups einzelner VMs und
+LXCs, die du in Monitor64 übernommen hast, liefern die Zeit seit dem letzten Backup und die Zahl der
+Snapshots. Dazu kommen RAM gesamt, Systemtemperaturen (z. B. eines NAS), die Zahl verfügbarer Updates
+(Proxmox VE und PBS), die Laufzeit und der Hardware-Zustand eines NAS (System, Netzteil, Lüfter als
+Attribute am Problem-Sensor), soweit Monitor64 sie für den Host liefert. Jeder dieser Dienste außer RAM
+und Laufzeit hat
 dazu einen Problem-Sensor, der dem Zustand folgt, den Monitor64 selbst vergibt (Schwellen, SMART,
 ZFS-Zustand, fehlgeschlagener Job) – gut für Automationen wie „Backup-Speicher läuft voll“ oder
 „Verify-Job fehlgeschlagen“. Hosts mit solchen Diensten werden wie Gast-Hosts bei jedem Abruf

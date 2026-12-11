@@ -577,6 +577,9 @@
       "svc_age": {
         "name": "{name} last run"
       },
+      "svc_count": {
+        "name": "{name} snapshots"
+      },
       "svc_crc": {
         "name": "{name} CRC errors"
       },
@@ -606,6 +609,9 @@
       },
       "svc_trend_days": {
         "name": "{name} full in"
+      },
+      "svc_uptime": {
+        "name": "Uptime"
       },
       "svc_used": {
         "name": "{name} used"

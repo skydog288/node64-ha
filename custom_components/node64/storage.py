@@ -7,8 +7,11 @@ Alles steht als Dienst in ``/api/monitor64/hosts/{uid}`` – demselben Endpunkt 
 * Laufwerke (``kind: "disk"``): SMART- bzw. SNMP-Werte wie Temperatur und Verschleiß.
 * Jobs (``kind: "job"``): Garbage Collection, Prune, Verify und Sync eines Proxmox Backup
   Servers; Messwerte ``age`` (h seit dem letzten Lauf) und ``failed``.
-* Systemwerte: RAM gesamt (``kind: "mem"``), Temperaturen (``kind: "temp"``, z. B. eines NAS)
-  und verfügbare Updates (``kind: "updates"``, Proxmox VE/PBS).
+* Backups (``kind: "backup"``): Backups einzelner VMs/LXCs auf einem PBS, sofern in Monitor64
+  übernommen; Messwerte ``age`` (h seit dem letzten Backup) und ``count`` (Snapshots).
+* Systemwerte: RAM gesamt (``kind: "mem"``), Temperaturen (``kind: "temp"``, z. B. eines NAS),
+  verfügbare Updates (``kind: "updates"``, Proxmox VE/PBS), Laufzeit (``kind: "uptime"``, z. B.
+  NAS per SNMP) und der Hardware-Zustand eines NAS (``kind: "hw"``: System, Netzteil, Lüfter).
 
 Gesamtgrößen (RAM, Speicher) stehen bei der Node als ``max`` am Messwert ``used``.
 
@@ -41,6 +44,7 @@ DATASET = "monitor_storage"  # Coordinator-Schlüssel: {host-uid: [Dienst, ...]}
 STORAGE = "storage"
 DRIVE = "drive"
 JOB = "job"
+BACKUP = "backup"
 SYSTEM = "system"
 
 # Art des Dienstes bei der Node -> Gruppe
@@ -52,11 +56,15 @@ KIND_GROUPS: dict[str, str] = {
     "raid": STORAGE,
     "disk": DRIVE,
     "job": JOB,
+    "backup": BACKUP,
     "mem": SYSTEM,
     "temp": SYSTEM,
     "updates": SYSTEM,
+    "uptime": SYSTEM,
+    "hw": SYSTEM,
 }
-NO_PROBLEM_KINDS = ("mem",)  # Zustand des RAMs zeigt schon der Host
+# Kein Problem-Sensor: Zustand des RAMs zeigt schon der Host; Laufzeit hat keinen eigenen Zustand
+NO_PROBLEM_KINDS = ("mem", "uptime")
 # Vorsatz im Namen eines Speichers; der Rest kommt aus dem Schlüssel ("zfs:rpool" -> "ZFS rpool")
 STORAGE_PREFIX = {"fs": "FS", "store": "Storage", "ds": "Datastore", "zfs": "ZFS", "raid": "Pool"}
 # Art eines PBS-Jobs ("job:gc:…") -> Name
@@ -109,6 +117,10 @@ METRICS: dict[str, dict[str, SvcMetric]] = {
         "age": SvcMetric("h", UnitOfTime.HOURS, SensorDeviceClass.DURATION, precision=1, icon="mdi:history"),
         "failed": SvcMetric(None, enabled=False, icon="mdi:alert-circle"),
     },
+    BACKUP: {
+        "age": SvcMetric("h", UnitOfTime.HOURS, SensorDeviceClass.DURATION, precision=1, icon="mdi:backup-restore"),
+        "count": SvcMetric(None, precision=0, icon="mdi:counter"),
+    },
     SYSTEM: {
         "total": SvcMetric(
             "%", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE,
@@ -116,8 +128,15 @@ METRICS: dict[str, dict[str, SvcMetric]] = {
         ),
         "temp": SvcMetric("°C", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, precision=0),
         "pending": SvcMetric(None, icon="mdi:package-up"),
+        "uptime": SvcMetric(
+            "s", UnitOfTime.SECONDS, SensorDeviceClass.DURATION, suggested_unit=UnitOfTime.DAYS, precision=1,
+            icon="mdi:timer-outline",
+        ),
     },
 }
+# Hardware-Zustand eines NAS: "i18n:monitor64.snmp.psu_ok" -> Attribut "psu": "ok"
+HW_PARTS = ("system", "psu", "fan")
+HW_PREFIX = "i18n:monitor64.snmp."
 
 # Endungen der uids je Dienst (für das Aufräumen)
 SVC_SUFFIXES = ("_problem", *sorted({f"_{m}" for group in METRICS.values() for m in group}))
@@ -158,7 +177,31 @@ def svc_label(svc: dict) -> str:
         job_type = rest.split(":", 1)[0]
         name = _raw_name(svc) or rest.split(":", 1)[-1]
         return f"{JOB_NAMES.get(job_type, job_type.capitalize())} {name}"
+    if kind == "uptime":
+        return ""  # Name kommt allein aus der Übersetzung ("Laufzeit")
     return _raw_name(svc) or rest
+
+
+def hw_parts(text: Any) -> dict[str, str]:
+    """Teile des Hardware-Zustands aus dem Text der Node.
+
+    ``i18n:monitor64.snmp.system_ok · i18n:monitor64.snmp.psu_ok · … · i18n:monitor64.snmp.model DS920+``
+    -> ``{"system": "ok", "psu": "ok", "model": "DS920+"}``
+    """
+    out: dict[str, str] = {}
+    if not isinstance(text, str):
+        return out
+    for part in (p.strip() for p in text.split("·")):
+        if not part.startswith(HW_PREFIX):
+            continue
+        token, _, value = part.removeprefix(HW_PREFIX).partition(" ")
+        if token == "model" and value:
+            out["model"] = value.strip()
+            continue
+        name, _, status = token.partition("_")
+        if name in HW_PARTS and status:
+            out[name] = status
+    return out
 
 
 def storage_services(detail: Any) -> list[dict[str, Any]]:
@@ -171,6 +214,8 @@ def storage_services(detail: Any) -> list[dict[str, Any]]:
         item = compact(svc)
         item["group"] = group
         item["name"] = svc_label(svc)
+        if svc.get("kind") == "hw":
+            item["hw"] = hw_parts(svc.get("text"))
         out.append(item)
     return out
 
@@ -227,7 +272,8 @@ def build_svc_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Itera
             if spec.of and _number((item.get("maxes") or {}).get(spec.of)) is None:
                 continue  # keine Bezugsgröße
             yield N64Sensor(
-                c, f"svc_{svc_id(hid, key)}_{name}", (f"svc_{name}", item["name"]), "monitor64",
+                c, f"svc_{svc_id(hid, key)}_{name}",
+                f"svc_{name}" if name == "uptime" else (f"svc_{name}", item["name"]), "monitor64",
                 lambda data, hid=hid, key=key, name=name, of=spec.of: read_metric(data, hid, key, name, of),
                 unit=spec.unit, device_class=spec.device_class,
                 state_class=SensorStateClass.MEASUREMENT, enabled=spec.enabled,
@@ -265,4 +311,5 @@ def _attrs(svc: dict | None) -> dict | None:
     out = {k: svc[k] for k in ("key", "kind", "state") if svc.get(k) not in (None, "")}
     # Verschwunden (z. B. Platte gezogen oder ausgefallen): Problem an, Messwerte unbekannt
     out["vanished"] = svc.get("vanished") is True
+    out.update(svc.get("hw") or {})  # NAS: system, psu, fan, model
     return out

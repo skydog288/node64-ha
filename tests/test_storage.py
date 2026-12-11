@@ -17,7 +17,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.node64.cleanup import MISSES_BEFORE_REMOVAL, parse_dynamic
 from custom_components.node64.const import CONF_MONITOR_STORAGE, DOMAIN
-from custom_components.node64.storage import read_metric, storage_services, svc_label
+from custom_components.node64.storage import hw_parts, read_metric, storage_services, svc_label
 
 from .conftest import ENTRY_DATA, FakeNode64Api
 
@@ -388,3 +388,122 @@ async def test_guest_totals(hass: HomeAssistant, fake_api: FakeNode64Api, mock_c
     # VM ohne max: keine Gesamtwerte
     assert _eid(hass, e, "sensor", "guest_uid-srv/vm:101_mem_total") is None
     assert _eid(hass, e, "sensor", "guest_uid-srv/vm:101_disk_total") is None
+
+
+# --- Backups je Gast, Laufzeit, Hardware und Netzwerk eines NAS (Issue #1) -------------------
+
+BACKUP_CT = {
+    "key": "backup:WS-NAS/ct/150100", "name": "Backup ct/150100 (WS-NAS)", "kind": "backup", "state": "ok",
+    "category": "guests", "custom_name": "Backup ct/150100 (WS-NAS)",
+    "metrics": [_m("count", 14), _m("age", 9.51, "h")],
+}
+BACKUP_VM = {
+    "key": "backup:WS-NAS/vm/200240", "name": "Backup vm/200240 (WS-NAS)", "kind": "backup", "state": "ok",
+    "category": "guests", "custom_name": "Backup vm/200240 (WS-NAS)",
+    "metrics": [_m("count", 14), _m("age", 9.41, "h")],
+}
+NAS = "uid-nas"
+NAS_DETAIL = f"/api/monitor64/hosts/{NAS}"
+UPTIME = {
+    "key": "uptime", "name": "i18n:monitor64.svc.uptime", "kind": "uptime", "state": "ok", "category": "system",
+    "custom_name": "i18n:monitor64.svc.uptime", "metrics": [_m("uptime", 650322, "s")],
+}
+SYNO = {
+    "key": "syno:system", "name": "Synology System", "kind": "hw", "state": "ok", "category": "devices",
+    "custom_name": "Synology System",
+    "text": "i18n:monitor64.snmp.system_ok · i18n:monitor64.snmp.psu_ok · i18n:monitor64.snmp.fan_ok"
+            " · i18n:monitor64.snmp.model DS920+ · DSM DSM 7.4-90080",
+}
+VOLUME = {
+    "key": "fs:/volume1", "name": "i18n:monitor64.svc.fs?name=%2Fvolume1", "kind": "fs", "state": "ok",
+    "category": "fs", "metrics": [_m("used", 51.9, "%", max=17269122629632)],
+}
+ETH0 = {
+    "key": "if:eth0", "name": "eth0 (1 Gbit/s)", "kind": "if", "state": "ok", "category": "network",
+    "metrics": [_m("in", 0.04, "Mbit/s"), _m("out", 0.03, "Mbit/s"), _m("util", 0, "%")],
+}
+
+
+def _add_nas(api: FakeNode64Api, *services: dict) -> None:
+    api.responses["/api/monitor64/hosts"].append(
+        {"uid": NAS, "name": "WS-NAS", "address": "192.0.2.30", "kind": "nas", "state": "ok",
+         "problems": 0, "services": 20, "cpu": 1.3, "ram": 13.5,
+         "meters": [{"label": "cpu", "value": 1.3}, {"label": "disk", "value": 51.9}]}
+    )
+    api.responses[NAS_DETAIL] = {
+        "host": {"uid": NAS, "name": "WS-NAS", "kind": "nas"}, "state": "ok",
+        "services": copy.deepcopy(list(services or (CPU, UPTIME, VOLUME, SYNO, ETH0))),
+    }
+
+
+def test_new_labels_and_hw_parts() -> None:
+    assert svc_label(BACKUP_CT) == "Backup ct/150100 (WS-NAS)"
+    assert svc_label(UPTIME) == ""
+    assert svc_label(SYNO) == "Synology System"
+    assert hw_parts(SYNO["text"]) == {"system": "ok", "psu": "ok", "fan": "ok", "model": "DS920+"}
+    assert hw_parts("i18n:monitor64.snmp.system_ok · i18n:monitor64.snmp.fan_failed") == {
+        "system": "ok", "fan": "failed",
+    }
+    assert hw_parts(None) == {}
+
+
+async def test_guest_backups_on_pbs(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    _add_pbs(fake_api, CPU, DATASTORE, GC, BACKUP_CT, BACKUP_VM)
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+
+    age = hass.states.get(_eid(hass, e, "sensor", f"svc_{PBS}/backup:WS-NAS/ct/150100_age"))
+    assert float(age.state) == 9.51
+    assert age.attributes["device_class"] == "duration"
+    assert age.attributes["friendly_name"] == "Monitor64 WS-PBS01 Backup ct/150100 (WS-NAS) last run"
+    count = hass.states.get(_eid(hass, e, "sensor", f"svc_{PBS}/backup:WS-NAS/vm/200240_count"))
+    assert count.state == "14"
+    assert count.attributes["friendly_name"] == "Monitor64 WS-PBS01 Backup vm/200240 (WS-NAS) snapshots"
+    problem = _eid(hass, e, "binary_sensor", f"svc_{PBS}/backup:WS-NAS/vm/200240_problem")
+    assert hass.states.get(problem).state == "off"
+
+    for svc in fake_api.responses[DETAIL]["services"]:
+        if svc["key"] == "backup:WS-NAS/vm/200240":
+            svc["state"] = "warn"
+    await _tick(hass, freezer)
+    assert hass.states.get(problem).state == "on"
+
+
+async def test_nas_uptime_hardware_and_network(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry
+) -> None:
+    _add_nas(fake_api)
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+
+    uptime = hass.states.get(_eid(hass, e, "sensor", f"svc_{NAS}/uptime_uptime"))
+    assert uptime.attributes["friendly_name"] == "Monitor64 WS-NAS Uptime"
+    assert uptime.attributes["device_class"] == "duration"
+    assert float(uptime.state) == pytest.approx(7.5, abs=0.1)  # Tage
+    assert _eid(hass, e, "binary_sensor", f"svc_{NAS}/uptime_problem") is None
+
+    hw = hass.states.get(_eid(hass, e, "binary_sensor", f"svc_{NAS}/syno:system_problem"))
+    assert hw.state == "off"
+    assert hw.attributes["friendly_name"] == "Monitor64 WS-NAS Synology System"
+    assert (hw.attributes["system"], hw.attributes["psu"], hw.attributes["fan"]) == ("ok", "ok", "ok")
+    assert hw.attributes["model"] == "DS920+"
+
+    nic = hass.states.get(_eid(hass, e, "sensor", f"iface_{NAS}/if:eth0_in"))
+    assert nic.state == "0.04"
+    assert nic.attributes["friendly_name"] == "Monitor64 WS-NAS eth0 in"
+
+
+@pytest.mark.parametrize(
+    ("uid", "obj"),
+    [
+        ("svc_uid-pbs/backup:WS-NAS/ct/150100_age", "uid-pbs/backup:WS-NAS/ct/150100"),
+        ("svc_uid-pbs/backup:WS-NAS/vm/200240_count", "uid-pbs/backup:WS-NAS/vm/200240"),
+        ("svc_uid-nas/uptime_uptime", "uid-nas/uptime"),
+        ("svc_uid-nas/syno:system_problem", "uid-nas/syno:system"),
+    ],
+)
+def test_backup_and_system_uids_are_dynamic(uid: str, obj: str) -> None:
+    _fam, obj_id = parse_dynamic(uid)
+    assert obj_id == obj

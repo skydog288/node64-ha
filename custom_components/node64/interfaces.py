@@ -1,8 +1,8 @@
-"""Netzwerk-Schnittstellen von Proxmox-Hosts (z. B. nic0, vmbr0) als Sensoren am Host-Gerät.
+"""Netzwerk-Schnittstellen von Proxmox-Hosts und NAS (z. B. nic0, vmbr0, eth0) als Sensoren am Host-Gerät.
 
 Die Werte stehen als Dienste mit ``kind: "if"`` in ``/api/monitor64/hosts/{uid}`` –
-demselben Endpunkt wie die Gäste. Nur Proxmox-Hosts: Switches und Router liefern
-oft Dutzende Ports und werden nicht laufend im Detail abgefragt.
+demselben Endpunkt wie die Gäste. Nur Proxmox VE/PBS und NAS: Switches und Router liefern
+oft Dutzende Ports. Ein NAS wird im Detail abgefragt, solange es Speicher-Sensoren hat.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from .entity import Node64Entity
 
 DATASET = "monitor_ifaces"  # Coordinator-Schlüssel: {host-uid: [Schnittstelle, ...]}
-IFACE_HOST_KINDS = ("pve",)
+IFACE_HOST_KINDS = ("pve", "pbs", "nas")
 
 
 @dataclass(frozen=True)
