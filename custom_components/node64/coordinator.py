@@ -225,6 +225,16 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, eid), eid)
         return device.id if device else None
 
+    def register_device(
+        self, group: str = "node", sub: str | None = None, sub_name: str | None = None
+    ) -> dr.DeviceEntry:
+        """Legt das Gerät zu device_info() sofort im Geräte-Register an."""
+        info = self.device_info(group, sub, sub_name)
+        # Seit HA 2026.12 ist DeviceInfo eine Dataclass; Entpacken mit ** ist
+        # veraltet und endet mit 2027.12. Ältere Versionen liefern ein dict.
+        fields = info.as_dict() if hasattr(info, "as_dict") else info
+        return dr.async_get(self.hass).async_get_or_create(config_entry_id=self.entry.entry_id, **fields)
+
     def device_info(self, group: str = "node", sub: str | None = None, sub_name: str | None = None) -> DeviceInfo:
         eid = self.entry.entry_id
         if group == "node" and sub is None:

@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import PERCENTAGE, UnitOfDataRate, UnitOfInformation
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .const import DOMAIN
@@ -247,14 +246,11 @@ def build_guest_binary_sensors(c: Node64Coordinator, host_names: dict[str, str])
 def _guests(c: Node64Coordinator, host_names: dict[str, str]) -> Iterable[tuple[str, dict, DeviceInfo]]:
     """(Host-uid, Gast, Gerät) für alle Gäste; legt das Host-Gerät vorher an."""
     guests = (c.data or {}).get(DATASET) or {}
-    dev_reg = dr.async_get(c.hass)
     for hid, items in guests.items():
         if hid not in host_names or not items:
             continue
         # Das Host-Gerät muss existieren, bevor ein Gast darauf verweist
-        host = dev_reg.async_get_or_create(
-            config_entry_id=c.entry.entry_id, **c.device_info("monitor64", hid, host_names[hid])
-        )
+        host = c.register_device("monitor64", hid, host_names[hid])
         for guest in items:
             yield hid, guest, guest_device_info(c, hid, guest, host.id)
 
