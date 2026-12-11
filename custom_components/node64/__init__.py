@@ -19,6 +19,7 @@ from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .helpers import first
 from .migration import async_migrate_entry, async_migrate_monitor_hosts
 from .services import async_setup_services
+from .wargames import async_setup_frontend, async_setup_websocket
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,8 +37,10 @@ PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Aktionen einmal registrieren – sie bleiben, auch wenn keine Node geladen ist."""
+    """Aktionen, WebSocket-Befehl und WARgames-Karte einmal registrieren – sie bleiben, auch ohne geladene Node."""
     async_setup_services(hass)
+    async_setup_websocket(hass)
+    await async_setup_frontend(hass)
     return True
 
 
@@ -72,9 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: Node64ConfigEntry) -> bo
         entry.async_on_unload(async_setup_inheritance(hass, entry))
 
     # Haupt-Gerät zuerst anlegen, damit die Untergeräte darauf verweisen können
-    dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **coordinator.device_info("node")
-    )
+    coordinator.register_device("node")
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

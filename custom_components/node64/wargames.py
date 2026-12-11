@@ -1,0 +1,101 @@
+"""WARgames-Karte: Honeypot-Angriffe der Node als Weltkarte im Dashboard.
+
+* Die Integration liefert die Karte selbst aus (``/node64_static/…``) und meldet sie
+  beim Frontend an – Nutzer müssen keine Ressource anlegen. Schrift (VT323) und
+  Weltkarte (world-atlas) liegen bei, die Karte lädt nichts aus dem Internet.
+* Der WebSocket-Befehl ``node64/honeypot`` liefert Ereignisse und Status des Honeypots.
+  Er liest nur und steht jedem angemeldeten Benutzer offen, anders als
+  ``node64.api_call`` (nur Admins) – so funktioniert die Karte auch auf Wandtablets.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any
+
+from homeassistant.components import websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.loader import async_get_integration
+import voluptuous as vol
+
+from .api import Node64AuthError, Node64Error, Node64NotFound
+from .const import DOMAIN
+from .helpers import as_list
+
+_LOGGER = logging.getLogger(__name__)
+
+URL_BASE = "/node64_static"
+FRONTEND_DIR = Path(__file__).parent / "frontend"
+CARD_FILE = "node64-wargames.js"
+WS_HONEYPOT = "node64/honeypot"
+DEFAULT_LIMIT = 400
+MAX_LIMIT = 1000
+EVENTS_PATH = "/api/honeypot/events?limit={limit}"
+STATUS_PATH = "/api/honeypot/status"
+
+
+async def async_setup_frontend(hass: HomeAssistant) -> None:
+    """Dateien der Karte ausliefern und das Modul beim Frontend anmelden."""
+    if hass.http is None:  # ohne HTTP (z. B. in Tests) gibt es nichts auszuliefern
+        return
+    await hass.http.async_register_static_paths([StaticPathConfig(URL_BASE, str(FRONTEND_DIR), True)])
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, add_extra_js_url
+
+    if DATA_EXTRA_MODULE_URL not in hass.data:
+        _LOGGER.debug("Node64: Frontend nicht geladen, WARgames-Karte wird nicht angemeldet")
+        return
+    version = (await async_get_integration(hass, DOMAIN)).version
+    add_extra_js_url(hass, f"{URL_BASE}/{CARD_FILE}?v={version}")
+
+
+@callback
+def async_setup_websocket(hass: HomeAssistant) -> None:
+    websocket_api.async_register_command(hass, ws_honeypot)
+
+
+def _error_code(err: Exception) -> str:
+    if isinstance(err, Node64NotFound):
+        return "not_found"  # Honeypot-Modul aus oder Node zu alt
+    if isinstance(err, Node64AuthError):
+        return "invalid_auth"
+    return "cannot_connect"
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_HONEYPOT,
+        vol.Optional("limit", default=DEFAULT_LIMIT): vol.All(int, vol.Range(min=1, max=MAX_LIMIT)),
+        vol.Optional("config_entry_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_honeypot(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Letzte Ereignisse und Status des Honeypots einer Node."""
+    from .services import pick_coordinator  # spät: services -> coordinator
+
+    try:
+        coord = pick_coordinator(hass, msg.get("config_entry_id"))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "node_not_found", err.translation_key or str(err))
+        return
+    events, status = await asyncio.gather(
+        coord.api.get(EVENTS_PATH.format(limit=msg["limit"])),
+        coord.api.get(STATUS_PATH),
+        return_exceptions=True,
+    )
+    if isinstance(events, BaseException):
+        if not isinstance(events, Node64Error):
+            raise events
+        connection.send_error(msg["id"], _error_code(events), str(events))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "events": as_list(events, "events"),
+            "status": status if isinstance(status, dict) else None,
+        },
+    )

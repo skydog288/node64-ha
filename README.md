@@ -13,6 +13,7 @@ Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64**
 * **Monitor64 Hosts & Guests:** Automatic device discovery for hosts, Proxmox network interfaces, storage pools, backup jobs, VMs, LXC containers, and Docker containers.
 * **Services & Automations:** Includes actions to pause/resume the DNS64 filter (`node64.dns64_pause`, `node64.dns64_resume`) and execute custom API calls (`node64.api_call`).
 * **Local Network Discovery:** Built-in subnet scan on port `8080` and Zeroconf (`_node64._tcp.local.`) support.
+* **WARgames card:** A bundled Lovelace card (`custom:node64-wargames`) shows Honeypot64 attacks as a world map – no resource setup, no external downloads.
 
 ### Quick Installation (HACS)
 1. Open **HACS** → **⋮** → **Custom repositories** → Add `https://github.com/skydog288/node64-ha` as category **Integration**.
@@ -153,7 +154,41 @@ wie die Node aus dem vollsten Datenträger.
 | `node64.dns64_resume` | Pause aufheben |
 
 Bei mehreren Nodes wählst du die Node über das Feld *Node* (`config_entry_id`). Das alte Textfeld
-`node` (Host oder Titel) funktioniert weiter.
+`node` (Host oder Titel) gibt es seit 1.0.0 nicht mehr.
+
+## WARgames-Karte
+
+Die Integration bringt eine Dashboard-Karte mit, die die Angriffe auf den Honeypot64 als Weltkarte
+zeigt: Herkunft, Ziel, Art (Scan, Research, Exploit, böser User-Agent), bekannte Scanner, eine
+Lagestufe und die letzten 24 Stunden. Eine Ressource musst du nicht anlegen – die Karte steht nach
+der Installation (und einem Neuladen des Browsers) im Karten-Dialog als **Node64 WARgames** bereit.
+Schrift und Weltkarte liegen bei, die Karte lädt nichts aus dem Internet.
+
+```yaml
+type: custom:node64-wargames
+```
+
+Am besten in einer Ansicht vom Typ *Panel* (eine Karte, volle Breite). Optionen:
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `title` | `NODE64 · GLOBAL THREAT MONITOR` | Überschrift |
+| `home_label` | `HQ` | Beschriftung des eigenen Standorts (aus den HA-Einstellungen) |
+| `style` | `crt` | `crt` (grünes 80er-Terminal) oder `butsmart` (ruhiges Dunkelblau) |
+| `boot` | `true` (bei `butsmart`: `false`) | Boot-Sequenz beim ersten Öffnen je Browser-Sitzung; `false` schaltet sie ab |
+| `boot_text` | Filmzitat | Eigener Text für die Boot-Sequenz |
+| `strip_domain` | – | Domain, die bei Zielen abgeschnitten wird, z. B. `.example.org` |
+| `limit` | `400` | Ereignisse je Abruf (1–1000) |
+| `refresh` | `60` | Abruf alle n Sekunden (mindestens 20) |
+| `loop` | `75` | Dauer der Wiederholung der letzten Angriffe in Sekunden |
+| `height` | `560` | Höchste Kartenhöhe in Pixeln |
+| `night`, `night_start`, `night_end` | `true`, `22`, `6` | Nachtmodus: gedimmt, keine Animation, kein Ton |
+| `start_view` | zuletzt gewählt | `welt`, `europa` oder `hq` |
+| `config_entry_id` | – | Nur bei mehreren Nodes: welche Node |
+
+Die Daten kommen über den WebSocket-Befehl `node64/honeypot`. Er liest nur und funktioniert auch für
+Benutzer ohne Admin-Rechte, etwa auf einem Wandtablet. Das Honeypot64-Modul muss auf der Node
+eingeschaltet sein.
 
 ## Honeypot-Zusammenfassung
 
