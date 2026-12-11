@@ -1,6 +1,6 @@
 [project]
 name = "node64-ha"
-version = "0.10.0"
+version = "1.0.0"
 description = "Home-Assistant-Integration für Node64 (ipv64.net Homelab-Container)"
 requires-python = ">=3.14"
 
