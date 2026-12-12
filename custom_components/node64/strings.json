@@ -168,8 +168,14 @@
       "reachable": {
         "name": "API reachable"
       },
+      "svc_on_battery": {
+        "name": "UPS {name} on battery"
+      },
       "svc_problem": {
         "name": "{name}"
+      },
+      "svc_ups": {
+        "name": "UPS {name}"
       }
     },
     "button": {
@@ -577,6 +583,9 @@
       "svc_age": {
         "name": "{name} last run"
       },
+      "svc_charge": {
+        "name": "UPS {name} charge"
+      },
       "svc_count": {
         "name": "{name} snapshots"
       },
@@ -592,6 +601,12 @@
       "svc_free": {
         "name": "{name} free"
       },
+      "svc_input_voltage": {
+        "name": "UPS {name} input voltage"
+      },
+      "svc_load": {
+        "name": "UPS {name} load"
+      },
       "svc_media_err": {
         "name": "{name} media errors"
       },
@@ -600,6 +615,9 @@
       },
       "svc_realloc": {
         "name": "{name} reallocated sectors"
+      },
+      "svc_runtime": {
+        "name": "UPS {name} runtime"
       },
       "svc_temp": {
         "name": "{name} temperature"

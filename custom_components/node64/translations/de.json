@@ -168,8 +168,14 @@
       "reachable": {
         "name": "API erreichbar"
       },
+      "svc_on_battery": {
+        "name": "USV {name} Batteriebetrieb"
+      },
       "svc_problem": {
         "name": "{name}"
+      },
+      "svc_ups": {
+        "name": "USV {name}"
       }
     },
     "button": {
@@ -577,6 +583,9 @@
       "svc_age": {
         "name": "{name} letzter Lauf vor"
       },
+      "svc_charge": {
+        "name": "USV {name} Ladung"
+      },
       "svc_count": {
         "name": "{name} Snapshots"
       },
@@ -592,6 +601,12 @@
       "svc_free": {
         "name": "{name} frei"
       },
+      "svc_input_voltage": {
+        "name": "USV {name} Eingangsspannung"
+      },
+      "svc_load": {
+        "name": "USV {name} Last"
+      },
       "svc_media_err": {
         "name": "{name} Medienfehler"
       },
@@ -600,6 +615,9 @@
       },
       "svc_realloc": {
         "name": "{name} umgelagerte Sektoren"
+      },
+      "svc_runtime": {
+        "name": "USV {name} Restlaufzeit"
       },
       "svc_temp": {
         "name": "{name} Temperatur"

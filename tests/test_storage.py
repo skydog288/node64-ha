@@ -17,7 +17,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.node64.cleanup import MISSES_BEFORE_REMOVAL, parse_dynamic
 from custom_components.node64.const import CONF_MONITOR_STORAGE, DOMAIN
-from custom_components.node64.storage import hw_parts, read_metric, storage_services, svc_label
+from custom_components.node64.storage import (
+    hw_parts,
+    read_metric,
+    storage_services,
+    svc_label,
+    ups_name,
+    ups_status,
+)
 
 from .conftest import ENTRY_DATA, FakeNode64Api
 
@@ -505,5 +512,128 @@ async def test_nas_uptime_hardware_and_network(
     ],
 )
 def test_backup_and_system_uids_are_dynamic(uid: str, obj: str) -> None:
+    _fam, obj_id = parse_dynamic(uid)
+    assert obj_id == obj
+
+
+# --- USV (NUT) -------------------------------------------------------------------------------
+
+UPS_HOST = "uid-ups"
+UPS_DETAIL = f"/api/monitor64/hosts/{UPS_HOST}"
+UPS_SVC = {
+    "key": "ups:ups", "name": "i18n:monitor64.svc.ups?name=ups (Legrand KEOR PDU 800)", "kind": "ups",
+    "state": "ok", "category": "devices", "custom_name": "i18n:monitor64.svc.ups?name=ups (Legrand KEOR PDU 800)",
+    "text": "i18n:monitor64.txt.ups_online, i18n:monitor64.txt.ups_charging · i18n:monitor64.txt.charge?v=100"
+            " · i18n:monitor64.txt.runtime?v=i18n%3Amonitor64.txt.dur_min%3Fn%3D21"
+            " · i18n:monitor64.txt.load_pct?v=40 · i18n:monitor64.txt.input_v?v=236",
+    "metrics": [
+        _m("on_battery", 0), _m("charge", 100, "%"), _m("runtime", 1260, "s", rule="ups.runtime"),
+        _m("load", 40, "%"), _m("input_voltage", 236, "V"),
+    ],
+}
+
+
+def _add_ups(api: FakeNode64Api, *services: dict) -> None:
+    api.responses["/api/monitor64/hosts"].append(
+        {"uid": UPS_HOST, "name": "USV-NUT", "address": "192.0.2.250", "kind": "ups", "state": "ok",
+         "problems": 0, "services": 1}
+    )
+    api.responses[UPS_DETAIL] = {
+        "host": {"uid": UPS_HOST, "name": "USV-NUT", "kind": "ups"}, "state": "ok",
+        "services": copy.deepcopy(list(services or (UPS_SVC,))),
+    }
+
+
+def test_ups_label_status_and_model() -> None:
+    assert svc_label(UPS_SVC) == "ups"
+    assert ups_name(UPS_SVC) == ("ups", "Legrand KEOR PDU 800")
+    assert ups_name({"key": "ups:eaton", "kind": "ups", "name": "i18n:monitor64.svc.ups?name=eaton"}) == (
+        "eaton", None,
+    )
+    assert svc_label({"key": "ups:apc", "kind": "ups"}) == "apc"
+    assert ups_status(UPS_SVC["text"]) == ["online", "charging"]
+    assert ups_status("i18n:monitor64.txt.ups_onbatt, i18n:monitor64.txt.ups_lowbatt") == ["onbatt", "lowbatt"]
+    assert ups_status(None) == []
+    (item,) = storage_services({"services": [UPS_SVC]})
+    assert item["group"] == "ups"
+    assert item["hw"] == {"status": ["online", "charging"], "model": "Legrand KEOR PDU 800"}
+
+
+async def test_ups_sensors(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    _add_ups(fake_api)
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+
+    def state(domain: str, metric: str):  # noqa: ANN202
+        return hass.states.get(_eid(hass, e, domain, f"svc_{UPS_HOST}/ups:ups_{metric}"))
+
+    charge = state("sensor", "charge")
+    assert charge.state == "100"
+    assert charge.attributes["device_class"] == "battery"
+    assert charge.attributes["friendly_name"] == "Monitor64 USV-NUT UPS ups charge"
+    runtime = state("sensor", "runtime")
+    assert runtime.attributes["device_class"] == "duration"
+    assert runtime.attributes["unit_of_measurement"] == "min"
+    assert float(runtime.state) == 21
+    assert state("sensor", "load").state == "40"
+    volt = state("sensor", "input_voltage")
+    assert volt.state == "236"
+    assert volt.attributes["device_class"] == "voltage"
+    assert volt.attributes["unit_of_measurement"] == "V"
+    assert _eid(hass, e, "sensor", f"svc_{UPS_HOST}/ups:ups_on_battery") is None
+
+    on_batt = state("binary_sensor", "on_battery")
+    assert on_batt.state == "off"
+    assert on_batt.attributes["friendly_name"] == "Monitor64 USV-NUT UPS ups on battery"
+    problem = state("binary_sensor", "problem")
+    assert problem.state == "off"
+    assert problem.attributes["friendly_name"] == "Monitor64 USV-NUT UPS ups"
+    assert problem.attributes["status"] == ["online", "charging"]
+    assert problem.attributes["model"] == "Legrand KEOR PDU 800"
+
+    # Strom weg: Batteriebetrieb, Regel ups.on_battery setzt den Dienst auf warn
+    svc = fake_api.responses[UPS_DETAIL]["services"][0]
+    svc["state"] = "warn"
+    svc["text"] = "i18n:monitor64.txt.ups_onbatt · i18n:monitor64.txt.charge?v=93"
+    for m in svc["metrics"]:
+        if m["name"] == "on_battery":
+            m["value"] = 1
+        if m["name"] == "charge":
+            m["value"] = 93
+    await _tick(hass, freezer)
+    assert state("binary_sensor", "on_battery").state == "on"
+    assert state("binary_sensor", "problem").state == "on"
+    assert state("binary_sensor", "problem").attributes["status"] == ["onbatt"]
+    assert state("sensor", "charge").state == "93"
+
+
+async def test_ups_german(hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry) -> None:
+    hass.config.language = "de"
+    _add_ups(fake_api)
+    await _setup(hass, mock_config_entry)
+    e = mock_config_entry
+
+    def name(domain: str, metric: str) -> str:
+        return hass.states.get(_eid(hass, e, domain, f"svc_{UPS_HOST}/ups:ups_{metric}")).name
+
+    assert name("sensor", "charge") == "Monitor64 USV-NUT USV ups Ladung"
+    assert name("sensor", "runtime") == "Monitor64 USV-NUT USV ups Restlaufzeit"
+    assert name("sensor", "input_voltage") == "Monitor64 USV-NUT USV ups Eingangsspannung"
+    assert name("binary_sensor", "on_battery") == "Monitor64 USV-NUT USV ups Batteriebetrieb"
+    assert name("binary_sensor", "problem") == "Monitor64 USV-NUT USV ups"
+
+
+@pytest.mark.parametrize(
+    ("uid", "obj"),
+    [
+        ("svc_uid-ups/ups:ups_charge", "uid-ups/ups:ups"),
+        ("svc_uid-ups/ups:ups_input_voltage", "uid-ups/ups:ups"),
+        ("svc_uid-ups/ups:ups_on_battery", "uid-ups/ups:ups"),
+        ("svc_uid-ups/ups:ups_problem", "uid-ups/ups:ups"),
+    ],
+)
+def test_ups_uids_are_dynamic(uid: str, obj: str) -> None:
     _fam, obj_id = parse_dynamic(uid)
     assert obj_id == obj

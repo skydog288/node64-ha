@@ -12,24 +12,33 @@ Alles steht als Dienst in ``/api/monitor64/hosts/{uid}`` – demselben Endpunkt 
 * Systemwerte: RAM gesamt (``kind: "mem"``), Temperaturen (``kind: "temp"``, z. B. eines NAS),
   verfügbare Updates (``kind: "updates"``, Proxmox VE/PBS), Laufzeit (``kind: "uptime"``, z. B.
   NAS per SNMP) und der Hardware-Zustand eines NAS (``kind: "hw"``: System, Netzteil, Lüfter).
+* USV (``kind: "ups"``, per NUT): Ladung, Restlaufzeit, Last und Eingangsspannung, dazu
+  ``on_battery`` als Binärsensor „Batteriebetrieb“; Status-Teile und Modell als Attribute.
 
 Gesamtgrößen (RAM, Speicher) stehen bei der Node als ``max`` am Messwert ``used``.
 
-Jeder Dienst außer RAM bekommt außerdem einen Problem-Sensor aus dem Zustand, den die Node
-selbst bewertet (Schwellen, SMART, ZFS-Zustand, fehlgeschlagener Job). RAM in % hat der Host
-schon aus der Host-Liste.
+Jeder Dienst außer RAM und Laufzeit bekommt außerdem einen Problem-Sensor aus dem Zustand, den die
+Node selbst bewertet (Schwellen, SMART, ZFS-Zustand, fehlgeschlagener Job, USV-Regeln wie Akku schwach
+oder Überlast). RAM in % hat der Host schon aus der Host-Liste.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
-from homeassistant.const import PERCENTAGE, UnitOfInformation, UnitOfTemperature, UnitOfTime
+from homeassistant.const import (
+    PERCENTAGE,
+    UnitOfElectricPotential,
+    UnitOfInformation,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.helpers.entity import EntityCategory
 
 from .guests import compact
@@ -46,6 +55,7 @@ DRIVE = "drive"
 JOB = "job"
 BACKUP = "backup"
 SYSTEM = "system"
+UPS = "ups"
 
 # Art des Dienstes bei der Node -> Gruppe
 KIND_GROUPS: dict[str, str] = {
@@ -62,6 +72,7 @@ KIND_GROUPS: dict[str, str] = {
     "updates": SYSTEM,
     "uptime": SYSTEM,
     "hw": SYSTEM,
+    "ups": UPS,
 }
 # Kein Problem-Sensor: Zustand des RAMs zeigt schon der Host; Laufzeit hat keinen eigenen Zustand
 NO_PROBLEM_KINDS = ("mem", "uptime")
@@ -133,13 +144,31 @@ METRICS: dict[str, dict[str, SvcMetric]] = {
             icon="mdi:timer-outline",
         ),
     },
+    UPS: {
+        "charge": SvcMetric("%", PERCENTAGE, SensorDeviceClass.BATTERY, precision=0),
+        "runtime": SvcMetric(
+            "s", UnitOfTime.SECONDS, SensorDeviceClass.DURATION, suggested_unit=UnitOfTime.MINUTES,
+            precision=0, icon="mdi:timer-sand",
+        ),
+        "load": SvcMetric("%", PERCENTAGE, precision=0, icon="mdi:gauge"),
+        "input_voltage": SvcMetric(
+            "V", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, precision=0, icon="mdi:power-plug",
+        ),
+    },
 }
 # Hardware-Zustand eines NAS: "i18n:monitor64.snmp.psu_ok" -> Attribut "psu": "ok"
 HW_PARTS = ("system", "psu", "fan")
 HW_PREFIX = "i18n:monitor64.snmp."
+# USV: "i18n:monitor64.txt.ups_online, i18n:monitor64.txt.ups_charging · …" -> ["online", "charging"]
+UPS_PREFIX = "i18n:monitor64.txt.ups_"
+UPS_ON_BATTERY = "on_battery"  # Messwert 0/1 -> Binärsensor „Batteriebetrieb“
+# Name einer USV bei der Node: "ups (Legrand KEOR PDU 800)" -> NUT-Name und Modell
+UPS_NAME = re.compile(r"^(?P<name>.+?) \((?P<model>.+)\)$")
 
 # Endungen der uids je Dienst (für das Aufräumen)
-SVC_SUFFIXES = ("_problem", *sorted({f"_{m}" for group in METRICS.values() for m in group}))
+SVC_SUFFIXES = (
+    "_problem", f"_{UPS_ON_BATTERY}", *sorted({f"_{m}" for group in METRICS.values() for m in group}),
+)
 
 
 def svc_id(hid: str, key: str) -> str:
@@ -179,7 +208,31 @@ def svc_label(svc: dict) -> str:
         return f"{JOB_NAMES.get(job_type, job_type.capitalize())} {name}"
     if kind == "uptime":
         return ""  # Name kommt allein aus der Übersetzung ("Laufzeit")
+    if kind == "ups":
+        return ups_name(svc)[0] or rest  # "USV …" steht in der Übersetzung
     return _raw_name(svc) or rest
+
+
+def ups_name(svc: dict) -> tuple[str | None, str | None]:
+    """NUT-Name und Modell einer USV: ``ups (Legrand KEOR PDU 800)`` -> ``("ups", "Legrand KEOR PDU 800")``."""
+    raw = _raw_name(svc)
+    if not raw:
+        return None, None
+    if m := UPS_NAME.match(raw):
+        return m["name"], m["model"]
+    return raw, None
+
+
+def ups_status(text: Any) -> list[str]:
+    """Status-Teile einer USV aus dem Text der Node, z. B. ``["online", "charging"]``."""
+    if not isinstance(text, str):
+        return []
+    out: list[str] = []
+    for part in re.split(r"[·,]", text):
+        token = part.strip()
+        if token.startswith(UPS_PREFIX) and (status := token.removeprefix(UPS_PREFIX).split("?", 1)[0]):
+            out.append(status)
+    return out
 
 
 def hw_parts(text: Any) -> dict[str, str]:
@@ -216,6 +269,11 @@ def storage_services(detail: Any) -> list[dict[str, Any]]:
         item["name"] = svc_label(svc)
         if svc.get("kind") == "hw":
             item["hw"] = hw_parts(svc.get("text"))
+        if group == UPS:
+            ups: dict[str, Any] = {"status": ups_status(svc.get("text"))}
+            if model := ups_name(svc)[1]:
+                ups["model"] = model
+            item["hw"] = ups
         out.append(item)
     return out
 
@@ -283,13 +341,27 @@ def build_svc_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Itera
             )
 
 
+def read_on_battery(data: dict | None, hid: str, key: str) -> bool | None:
+    """USV im Batteriebetrieb? None, wenn der Messwert fehlt."""
+    v = read_metric(data, hid, key, UPS_ON_BATTERY)
+    return None if v is None else bool(v)
+
+
 def build_svc_binary_sensors(c: Node64Coordinator, host_names: dict[str, str]) -> Iterable[Node64Entity]:
     from .entity import N64Binary
 
     for hid, item in _items(c, host_names):
+        key = item["key"]
+        is_ups = item["group"] == UPS
+        if is_ups and UPS_ON_BATTERY in item["metrics"]:
+            yield N64Binary(
+                c, f"svc_{svc_id(hid, key)}_{UPS_ON_BATTERY}", (f"svc_{UPS_ON_BATTERY}", item["name"]), "monitor64",
+                lambda data, hid=hid, key=key: read_on_battery(data, hid, key),
+                icon="mdi:battery-arrow-down",
+                sub=hid, sub_name=host_names[hid],
+            )
         if item.get("kind") in NO_PROBLEM_KINDS:
             continue
-        key = item["key"]
 
         def _problem(data: dict, hid: str = hid, key: str = key) -> bool | None:
             svc = find_svc(data, hid, key)
@@ -297,7 +369,7 @@ def build_svc_binary_sensors(c: Node64Coordinator, host_names: dict[str, str]) -
             return None if ok is None else not ok
 
         yield N64Binary(
-            c, f"svc_{svc_id(hid, key)}_problem", ("svc_problem", item["name"]), "monitor64",
+            c, f"svc_{svc_id(hid, key)}_problem", ("svc_ups" if is_ups else "svc_problem", item["name"]), "monitor64",
             _problem,
             attrs_fn=lambda data, hid=hid, key=key: _attrs(find_svc(data, hid, key)),
             device_class=BinarySensorDeviceClass.PROBLEM,
@@ -311,5 +383,5 @@ def _attrs(svc: dict | None) -> dict | None:
     out = {k: svc[k] for k in ("key", "kind", "state") if svc.get(k) not in (None, "")}
     # Verschwunden (z. B. Platte gezogen oder ausgefallen): Problem an, Messwerte unbekannt
     out["vanished"] = svc.get("vanished") is True
-    out.update(svc.get("hw") or {})  # NAS: system, psu, fan, model
+    out.update(svc.get("hw") or {})  # NAS: system, psu, fan, model; USV: status, model
     return out
