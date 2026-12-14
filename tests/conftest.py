@@ -105,3 +105,14 @@ __all__ = [
     "Node64AuthError",
     "Node64ConnectionError",
 ]
+
+
+def assert_api_key_hidden(result) -> None:
+    """Der API-Key muss im Formular ein Passwortfeld sein (wird beim Tippen nicht angezeigt)."""
+    from homeassistant.helpers.selector import TextSelector, TextSelectorType
+
+    from custom_components.node64.const import CONF_API_KEY as _KEY
+
+    field = next(v for k, v in result["data_schema"].schema.items() if str(k) == _KEY)
+    assert isinstance(field, TextSelector)
+    assert field.config["type"] == TextSelectorType.PASSWORD

@@ -8,6 +8,7 @@ Erwartung sich ändern muss.
 from __future__ import annotations
 
 from datetime import timedelta
+import json
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
@@ -347,7 +348,47 @@ async def test_diagnostics_redacts_secrets(
     assert all(h["address"] == "**REDACTED**" for h in diag["rohdaten"]["monitor_hosts"])
     assert diag["rohdaten"]["dyndns_status"]["ipv4"]["ip"] == "**REDACTED**"
     assert diag["rohdaten"]["version"]["hostname"] == "**REDACTED**"
+    assert diag["rohdaten"]["dns64_status"]["router"] == "**REDACTED**"
     assert all(c["names"] == "**REDACTED**" for c in diag["rohdaten"]["certs"])
     # Nur gezielte Felder: Namen und Zustände bleiben lesbar
     assert diag["rohdaten"]["monitor_hosts"][0]["name"] == "Gateway"
     assert "node64_uptime_seconds" in diag["metriken_auszug"]
+
+
+async def test_diagnostics_hides_domains_and_hosts(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry
+) -> None:
+    """Die Diagnose wird öffentlich an Issues gehängt: keine Domains, Hosts oder Fehlertexte."""
+    from custom_components.node64.diagnostics import async_get_config_entry_diagnostics
+
+    await _setup(hass, mock_config_entry)
+    coord = mock_config_entry.runtime_data
+    coord.errors = {
+        "dyndns_status": "Node64ConnectionError: Cannot connect to host node.example.org:8080 ssl:False",
+        "monitor_host_detail:1": "Node64ApiError: (500, 'Fehler bei 192.0.2.15')",
+    }
+    diag = await async_get_config_entry_diagnostics(hass, mock_config_entry)
+    text = json.dumps(diag)
+    assert "example.org" not in text
+    assert "192.0.2.15" not in text
+    assert diag["fehler"] == {"dyndns_status": "Node64ConnectionError", "monitor_host_detail:1": "Node64ApiError"}
+    # Metriknamen und Zahlen bleiben lesbar, harmlose Labels auch
+    metrics = diag["metriken_auszug"]
+    assert 'node64_cert_auto_renew{cert_id="**REDACTED**",name="**REDACTED**",source="**REDACTED**"} 0' in metrics
+    assert 'node64_dns64_queries_total{result="blocked"} 19433' in metrics
+    assert "node64_uptime_seconds 104802.46" in metrics
+
+
+def test_redact_metrics_edge_cases() -> None:
+    from custom_components.node64.diagnostics import METRICS_EXCERPT, redact_metrics
+
+    # Unsauberer Label-Block wird komplett geschwärzt
+    assert redact_metrics('m{name="a"b",x} 1') == "m{**REDACTED**} 1"
+    # Escapete Anführungszeichen und Klammern im Wert
+    assert redact_metrics('m{name="x\\"}y.example.org"} 2') == 'm{name="**REDACTED**"} 2'
+    # Erst schwärzen, dann auf ganze Zeilen kürzen
+    long = "\n".join(f'm{{name="host{i}.example.org"}} {i}' for i in range(500))
+    out = redact_metrics(long)
+    assert len(out) <= METRICS_EXCERPT
+    assert "example.org" not in out
+    assert all(line.endswith(tuple("0123456789")) for line in out.splitlines())

@@ -18,7 +18,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.node64.const import CONF_API_KEY, CONF_SSL, DOMAIN
 from custom_components.node64.discovery import FoundNode, async_candidate_hosts, async_probe
 
-from .conftest import ENTRY_DATA, FakeNode64Api
+from .conftest import ENTRY_DATA, FakeNode64Api, assert_api_key_hidden
 
 LOGIN_PAGE = "<!doctype html><title>Anmelden · Node64</title>"
 HEALTH = {"status": "ok", "version": "1.7.16"}
@@ -115,6 +115,7 @@ async def test_scan_select_and_create(hass: HomeAssistant, fake_api: FakeNode64A
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"node": "192.0.2.15:8080"})
     assert result["step_id"] == "credentials"
     assert result["description_placeholders"] == {"host": "192.0.2.15:8080"}
+    assert_api_key_hidden(result)
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_API_KEY: "node64_key"})
     await hass.async_block_till_done()

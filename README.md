@@ -16,9 +16,11 @@ Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64**
 * **WARgames card:** A bundled Lovelace card (`custom:node64-wargames`) shows Honeypot64 attacks as a world map – no resource setup, no external downloads.
 
 ### Quick Installation (HACS)
-1. Open **HACS** → **⋮** → **Custom repositories** → Add `https://github.com/skydog288/node64-ha` as category **Integration**.
-2. Search for **Node64**, click **Download**, and **restart Home Assistant**.
-3. Go to **Settings → Devices & Services → Add Integration → Node64** and enter your local Node64 API key (`node64_…`).
+1. Open **HACS**, search for **Node64**, click **Download**, and **restart Home Assistant**.
+2. Go to **Settings → Devices & Services → Add Integration → Node64** and enter your local Node64 API key (`node64_…`).
+
+If Node64 does not show up in the HACS search yet, add it once as a custom repository:
+**HACS** → **⋮** → **Custom repositories** → `https://github.com/skydog288/node64-ha`, category **Integration**.
 
 *Note: Requires Home Assistant **2026.10** or newer. This is a community project and is not officially affiliated with or supported by ipv64.net.*
 
@@ -34,10 +36,11 @@ Spricht lokal mit der Node64-JSON-API (`/api/…`) und `/api/metrics`. Keine Clo
 
 ## Installation über HACS
 
-1. HACS öffnen → ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/skydog288/node64-ha`,
-   Typ *Integration* → *Hinzufügen*.
-2. „Node64“ suchen, *Herunterladen*, Home Assistant **neu starten**.
-3. Weiter mit Schritt 3 unten.
+1. HACS öffnen, nach „Node64“ suchen, *Herunterladen*, Home Assistant **neu starten**.
+2. Weiter mit Schritt 3 unten.
+
+Taucht Node64 in der HACS-Suche noch nicht auf, einmalig als benutzerdefiniertes Repository hinzufügen:
+HACS → ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/skydog288/node64-ha`, Typ *Integration*.
 
 Voraussetzung: Home Assistant 2026.10 oder neuer.
 

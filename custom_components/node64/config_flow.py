@@ -11,6 +11,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 import voluptuous as vol
 
@@ -39,6 +40,9 @@ from .discovery import FoundNode, async_scan
 from .helpers import first
 
 _LOGGER = logging.getLogger(__name__)
+
+# Der API-Key wird beim Tippen nie im Klartext angezeigt (auch nicht auf Screenshots in Issues)
+API_KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 async def validate_connection(hass: HomeAssistant, data: Mapping[str, Any]) -> tuple[str | None, str | None]:
@@ -76,7 +80,7 @@ def _connection_schema(defaults: Mapping[str, Any], *, api_key_required: bool) -
         {
             vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
             vol.Required(CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)): int,
-            key: str,
+            key: API_KEY_SELECTOR,
             vol.Required(CONF_SSL, default=defaults.get(CONF_SSL, False)): bool,
             vol.Required(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, False)): bool,
         }
@@ -159,7 +163,7 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return result
         return self.async_show_form(
             step_id="credentials",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
+            data_schema=vol.Schema({vol.Required(CONF_API_KEY): API_KEY_SELECTOR}),
             description_placeholders={"host": f"{self._target[CONF_HOST]}:{self._target[CONF_PORT]}"},
             errors=errors,
         )
@@ -214,7 +218,7 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors["base"] = err
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
+            data_schema=vol.Schema({vol.Required(CONF_API_KEY): API_KEY_SELECTOR}),
             errors=errors,
         )
 

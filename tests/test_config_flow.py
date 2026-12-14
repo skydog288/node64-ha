@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.node64.api import Node64ApiError, Node64AuthError, Node64ConnectionError
 from custom_components.node64.const import CONF_ALLOW_WRITE, CONF_API_KEY, CONF_SCAN_INTERVAL, DOMAIN
 
-from .conftest import ENTRY_DATA, FakeNode64Api
+from .conftest import ENTRY_DATA, FakeNode64Api, assert_api_key_hidden
 
 
 async def _start_manual(hass: HomeAssistant):
@@ -27,6 +27,7 @@ async def test_user_flow_success(hass: HomeAssistant, fake_api: FakeNode64Api) -
     result = await _start_manual(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "manual"
+    assert_api_key_hidden(result)
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {**ENTRY_DATA, "host": "  192.0.2.15 "}
@@ -92,6 +93,7 @@ async def test_reauth_flow(hass: HomeAssistant, fake_api: FakeNode64Api, mock_co
     result = await mock_config_entry.start_reauth_flow(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
+    assert_api_key_hidden(result)
 
     fake_api.error = Node64AuthError("nein")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_API_KEY: "falsch"})
@@ -160,6 +162,7 @@ async def _start_reconfigure(hass: HomeAssistant, entry: MockConfigEntry):
     result = await entry.start_reconfigure_flow(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reconfigure"
+    assert_api_key_hidden(result)
     return result
 
 
