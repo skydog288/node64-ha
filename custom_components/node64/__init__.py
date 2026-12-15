@@ -13,7 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import Node64Api
 from .areas import async_setup_inheritance
-from .cleanup import StaleEntryCleaner, guest_device_is_stale, host_device_is_stale
+from .cleanup import StaleEntryCleaner, guest_device_is_stale, host_device_is_stale, vpn_device_is_stale
 from .const import CONF_API_KEY, CONF_INHERIT_AREA, CONF_SSL, CONF_VERIFY_SSL, DEFAULT_INHERIT_AREA, DOMAIN
 from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .helpers import first
@@ -33,7 +33,7 @@ __all__ = [
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.BUTTON]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BUTTON]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -87,11 +87,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: Node64ConfigEntry) -> bo
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: Node64ConfigEntry, device: dr.DeviceEntry
 ) -> bool:
-    """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts und -Gäste, die die Node nicht mehr kennt."""
+    """Löschen in der Oberfläche erlauben – nur für Monitor64-Hosts, -Gäste und VPN64-Geräte, die es nicht mehr gibt."""
     if entry.state is not ConfigEntryState.LOADED:
         return False  # ohne aktuelle Daten lässt sich nicht entscheiden
     coordinator = entry.runtime_data
-    if not (host_device_is_stale(coordinator, entry, device) or guest_device_is_stale(coordinator, entry, device)):
+    if not (
+        host_device_is_stale(coordinator, entry, device)
+        or guest_device_is_stale(coordinator, entry, device)
+        or vpn_device_is_stale(coordinator, entry, device)
+    ):
         return False
     # HA löscht gleich die Entitäten des Geräts; taucht es wieder auf, sollen sie neu entstehen
     for ent in er.async_entries_for_device(er.async_get(hass), device.id, include_disabled_entities=True):

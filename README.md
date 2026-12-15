@@ -9,8 +9,9 @@
 Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64** (ipv64.net homelab container). Communicates locally via the Node64 JSON API (`/api/…`) and `/api/metrics` without any cloud dependency.
 
 ### Key Features
-* **Full Module Monitoring:** Sensors, binary sensors, and switches for **Healthchecks**, **Monitor64**, **DNS64**, **DynDNS64**, **PROXY64**, **Honeypot64**, **IPAM64**, and **Certificates**.
+* **Full Module Monitoring:** Sensors, binary sensors, and switches for **Healthchecks**, **Monitor64**, **DNS64**, **DynDNS64**, **PROXY64**, **Honeypot64**, **IPAM64**, **VPN64**, and **Certificates**.
 * **Monitor64 Hosts & Guests:** Automatic device discovery for hosts, Proxmox network interfaces, storage pools, backup jobs, VMs, LXC containers, and Docker containers.
+* **VPN64 (Node64 1.7.25+):** Every WireGuard server, VPN device and site-to-site client becomes a device: connected, last handshake, traffic, expiry, plus switches to enable/disable and a select for the access level.
 * **Services & Automations:** Includes actions to pause/resume the DNS64 filter (`node64.dns64_pause`, `node64.dns64_resume`) and execute custom API calls (`node64.api_call`).
 * **Local Network Discovery:** Built-in subnet scan on port `8080` and Zeroconf (`_node64._tcp.local.`) support.
 * **WARgames card:** A bundled Lovelace card (`custom:node64-wargames`) shows Honeypot64 attacks as a world map – no resource setup, no external downloads.
@@ -100,11 +101,27 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | PROXY64 | Proxy-Hosts (Zahl + Erreichbarkeit je Host), Köder, Honeypot-Sperren, CDN-Kontingent |
 | Honeypot64 | Angreifer-IPs (24 h), Zugriffe/Sperren über PROXY64, Meldungen an ipv64 |
 | IPAM64 | Präfixe, Konflikte, Hinweise, unbekannte Geräte, letzter Netz-Scan |
+| VPN64 (ab Node64 1.7.25) | Übersicht: verbundene VPN-Geräte, Zahl der Geräte, „VPN-Problem“, Voraussetzungen erfüllt, Cloud-Verbindung zum CloudRouter64 (falls eingerichtet); je VPN-Server ein Gerät mit „läuft“, verbundene Geräte und **Schalter**; je VPN-Gerät (Handy, Laptop …) ein Gerät unter seinem Server mit „verbunden“, letzter Handshake, empfangen/gesendet, Verbindungsweg, Ablaufdatum, **Schalter** „Zugang erlaubt“ und **Auswahl** „Zugriff“ (Heimnetz, nur Internet für Gäste …); je Client-Verbindung (Site-to-Site) „verbunden“, Handshake, Verkehr, **Schalter** |
 | Zertifikate | je Zertifikat Restlaufzeit, Ablaufdatum, „läuft bald ab“ (< 14 Tage), Button „erneuern“ |
 
 Selten gebrauchte Werte sind anfangs deaktiviert und unter *Entitäten* einschaltbar.
 Ausgeschaltete Module (die Node antwortet mit 404) werden übersprungen und regelmäßig neu geprüft.
 Neue Checks/Hosts/Zertifikate erscheinen automatisch.
+
+### VPN64
+
+Ab Node64 1.7.25 liest die Integration `/api/vpn64/status`, `/api/vpn64/clients` und `/api/vpn64/uplink`.
+Ist das Modul aus, antwortet die Node mit 404 und es entstehen keine VPN-Entitäten. VPN-Geräte heißen in
+Home Assistant „VPN64 <Name>“, damit sie nicht mit dem echten Handy aus der Companion-App verwechselt werden.
+
+* **Schlüssel und Adressen bleiben draußen:** öffentliche Schlüssel, Gegenstellen-IPs und die
+  Geräte-Konfiguration (mit privatem Schlüssel) stehen in keinem Attribut; im Diagnose-Download sind sie geschwärzt.
+* **Datenverkehr** zählt nur den direkten Weg und beginnt nach einem Neustart des VPN-Servers bei 0
+  (Home Assistant kommt damit zurecht, die Sensoren sind „total increasing“).
+* **Steuern:** „Zugang erlaubt“ schaltet ein Gerät ab, ohne es zu löschen (z. B. Gästezugang per Automation);
+  „Zugriff“ ändert, was das Gerät erreichen darf. Beides schickt nur das geänderte Feld an die Node.
+  Der API-Key braucht dafür Schreibrechte.
+* Den CloudRouter64 selbst (`/api/vpn64/cloud`) fragt die Integration nicht ab: jeder Abruf ginge zu ipv64.net.
 
 ### Monitor64-Gäste
 

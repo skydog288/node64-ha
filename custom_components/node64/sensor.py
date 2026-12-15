@@ -33,6 +33,7 @@ from .helpers import (
 from .interfaces import build_iface_sensors
 from .storage import build_svc_sensors
 from .tiles import DISK, build_tile_sensors
+from .vpn64 import build_vpn_sensors
 
 LATENCY_KEYS = ("last_latency_ms", "last_ms", "latency_ms", "response_ms", "duration_ms", "rtt_ms", "response_time_ms")
 CERT_ATTRS = ("names", "issuer", "not_before", "not_after", "status", "source", "auto_renew", "used_by")
@@ -244,6 +245,8 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             lambda data: honeypot_exploits(data.get("honeypot_stats")),
             state_class=SensorStateClass.MEASUREMENT, icon="mdi:bug",
         )
+
+    yield from build_vpn_sensors(c)
 
     if d.get("cdn64_hosts") is not None:
         yield N64Sensor(

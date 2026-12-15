@@ -624,5 +624,119 @@
         ]
       }
     ]
+  },
+  "/api/vpn64/status": {
+    "supported": true,
+    "ready": true,
+    "endpoint": "vpn.example.org",
+    "home_nets": [
+      "192.0.2.0/24"
+    ],
+    "checks": [
+      {
+        "key": "net_admin",
+        "state": "ok"
+      },
+      {
+        "key": "kernel",
+        "state": "ok",
+        "value": "6.18.15"
+      },
+      {
+        "key": "forward6",
+        "state": "warn"
+      }
+    ],
+    "servers": [
+      {
+        "uid": "srv1",
+        "name": "Familie",
+        "interface": "n64vpn0",
+        "port": 51821,
+        "net4": "198.51.100.0/24",
+        "address4": "198.51.100.1",
+        "access": "home",
+        "public_key": "SERVERPUBKEY=",
+        "enabled": true,
+        "running": true,
+        "connected": 1,
+        "endpoint": "vpn.example.org",
+        "devices": [
+          {
+            "uid": "dev1",
+            "server": "srv1",
+            "name": "Handy",
+            "address4": "198.51.100.2",
+            "access": "home",
+            "public_key": "DEVPUBKEY1=",
+            "has_private_key": true,
+            "enabled": true,
+            "expired": false,
+            "connected": true,
+            "endpoint": "203.0.113.7:50967",
+            "last_handshake": "2026-12-15T19:44:23Z",
+            "rx_bytes": 121104,
+            "tx_bytes": 248960,
+            "way": "direct",
+            "direct_connected": true,
+            "expires": "2027-01-31T00:00:00Z"
+          },
+          {
+            "uid": "dev2",
+            "server": "srv1",
+            "name": "Gast-Laptop",
+            "address4": "198.51.100.3",
+            "access": "inet",
+            "public_key": "DEVPUBKEY2=",
+            "has_private_key": false,
+            "enabled": false,
+            "expired": false,
+            "connected": false,
+            "rx_bytes": 0,
+            "tx_bytes": 0,
+            "way": "both",
+            "cloud": {
+              "peer": "p1",
+              "connected": false,
+              "pending": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "/api/vpn64/clients": {
+    "clients": [
+      {
+        "uid": "cli1",
+        "name": "Büro",
+        "interface": "n64s2s0",
+        "endpoint": "office.example.org:51820",
+        "peer_public_key": "PEERKEY=",
+        "public_key": "OWNKEY=",
+        "enabled": true,
+        "connected": true,
+        "last_handshake": "2026-12-15T19:40:00Z",
+        "rx_bytes": 5000,
+        "tx_bytes": 7000,
+        "networks": [
+          {
+            "network": "10.20.0.0/16",
+            "state": "on"
+          }
+        ]
+      }
+    ]
+  },
+  "/api/vpn64/uplink": {
+    "configured": true,
+    "connected": false,
+    "running": true,
+    "lost": false,
+    "nat": true,
+    "portmap": false,
+    "endpoint": "gw.example.net:51820",
+    "peer": "p0",
+    "error": "kein Handshake"
   }
 }

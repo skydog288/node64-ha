@@ -27,6 +27,24 @@ REDACT = {
     "router",
     "target",
     "names",
+    # VPN64: Schlüssel, Gegenstellen und Netze
+    "public_key",
+    "peer_public_key",
+    "endpoint",
+    "current_endpoint",
+    "address4",
+    "address6",
+    "addresses",
+    "net4",
+    "net6",
+    "home_nets",
+    "dns",
+    "allowed_ips",
+    "announced",
+    "missing",
+    "network",
+    "peer",
+    "gateway",
 }
 
 # Label-Werte der Metriken können Zertifikats- und Hostnamen enthalten: alle schwärzen außer diesen

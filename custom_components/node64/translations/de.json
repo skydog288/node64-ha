@@ -116,6 +116,9 @@
     },
     "metrics": {
       "name": "{title} Prometheus-Metriken"
+    },
+    "vpn64": {
+      "name": "{title} VPN64"
     }
   },
   "entity": {
@@ -176,6 +179,24 @@
       },
       "svc_ups": {
         "name": "USV {name}"
+      },
+      "vpn64_problem": {
+        "name": "VPN-Problem"
+      },
+      "vpn64_ready": {
+        "name": "VPN bereit"
+      },
+      "vpn64_uplink": {
+        "name": "Cloud-Verbindung"
+      },
+      "vpn_client_connected": {
+        "name": "Verbunden"
+      },
+      "vpn_device_connected": {
+        "name": "Verbunden"
+      },
+      "vpn_server_running": {
+        "name": "Läuft"
       }
     },
     "button": {
@@ -187,6 +208,18 @@
       },
       "refresh": {
         "name": "Daten aktualisieren"
+      }
+    },
+    "select": {
+      "vpn_device_access": {
+        "name": "Zugriff",
+        "state": {
+          "home": "Heimnetz",
+          "sites": "Heimnetz und CloudRouter-Netze",
+          "all": "Alles über Zuhause (auch Internet)",
+          "inet": "Nur Internet (Gast)",
+          "vpn": "Nur VPN-Netz"
+        }
       }
     },
     "sensor": {
@@ -639,11 +672,58 @@
       },
       "version": {
         "name": "Version"
+      },
+      "vpn64_connected": {
+        "name": "Verbundene VPN-Geräte"
+      },
+      "vpn64_devices": {
+        "name": "VPN-Geräte"
+      },
+      "vpn_client_handshake": {
+        "name": "Letzter Handshake"
+      },
+      "vpn_client_rx": {
+        "name": "Empfangen"
+      },
+      "vpn_client_tx": {
+        "name": "Gesendet"
+      },
+      "vpn_device_expires": {
+        "name": "Läuft ab"
+      },
+      "vpn_device_handshake": {
+        "name": "Letzter Handshake"
+      },
+      "vpn_device_rx": {
+        "name": "Empfangen"
+      },
+      "vpn_device_tx": {
+        "name": "Gesendet"
+      },
+      "vpn_device_way": {
+        "name": "Verbindungsweg",
+        "state": {
+          "direct": "Direkt",
+          "cloud": "Über CloudRouter64",
+          "both": "Direkt und über CloudRouter64"
+        }
+      },
+      "vpn_server_connected": {
+        "name": "Verbundene Geräte"
       }
     },
     "switch": {
       "module": {
         "name": "Modul {name}"
+      },
+      "vpn_client_enabled": {
+        "name": "Verbindung aktiv"
+      },
+      "vpn_device_enabled": {
+        "name": "Zugang erlaubt"
+      },
+      "vpn_server_enabled": {
+        "name": "VPN-Server aktiv"
       }
     }
   },
