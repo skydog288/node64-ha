@@ -14,6 +14,7 @@ Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64**
 * **VPN64 (Node64 1.7.25+):** Every WireGuard server, VPN device and site-to-site client becomes a device: connected, last handshake, traffic, expiry, plus switches to enable/disable and a select for the access level.
 * **Services & Automations:** Includes actions to pause/resume the DNS64 filter (`node64.dns64_pause`, `node64.dns64_resume`) and execute custom API calls (`node64.api_call`).
 * **Local Network Discovery:** Built-in subnet scan on port `8080` and Zeroconf (`_node64._tcp.local.`) support.
+* **Host card:** A bundled Lovelace card (`custom:node64-host-card`) shows one device at a glance: state edge, type and IP, CPU/RAM/Disk bars and a history sparkline – entities picked in the visual editor.
 * **WARgames card:** A bundled Lovelace card (`custom:node64-wargames`) shows Honeypot64 attacks as a world map – no resource setup, no external downloads.
 
 ### Quick Installation (HACS)
@@ -212,6 +213,31 @@ Am besten in einer Ansicht vom Typ *Panel* (eine Karte, volle Breite). Optionen:
 Die Daten kommen über den WebSocket-Befehl `node64/honeypot`. Er liest nur und funktioniert auch für
 Benutzer ohne Admin-Rechte, etwa auf einem Wandtablet. Das Honeypot64-Modul muss auf der Node
 eingeschaltet sein.
+
+## Host-Karte
+
+Eine zweite mitgelieferte Karte zeigt ein Gerät auf einen Blick: farbiger Rand links für den Zustand,
+Name, Typ und IP-Adresse, Balken für CPU, RAM und Disk und darunter der Verlauf der letzten Stunden.
+Sie steht im Karten-Dialog als **Node64 Host** bereit, die Entitäten wählst du im visuellen Editor aus.
+Sie müssen nicht von Node64 stammen; jeder Sensor mit Einheit `%` passt.
+
+```yaml
+type: custom:node64-host-card
+name: WS-PVE01
+subtitle: Proxmox VE
+state_entity: sensor.monitor64_ws_pve01_zustand   # färbt den Rand
+ip_entity: sensor.monitor64_ws_pve01_ip           # oder von Hand: ip: 192.0.2.250
+cpu_entity: sensor.monitor64_ws_pve01_cpu
+ram_entity: sensor.monitor64_ws_pve01_ram
+disk_entity: sensor.monitor64_ws_pve01_disk
+# optional: graph_entity (Standard: CPU), hours (24), warn (70), crit (90), icon (mdi:server)
+```
+
+* **Rand:** grün bei `ok`, `on`, `running` …, orange bei `warn`, rot bei `crit`, `off`, `problem` …, grau,
+  wenn die Entität fehlt. Bei Problem-Sensoren (`device_class: problem`) ist es umgekehrt.
+* **Balken:** grün, ab `warn` % orange, ab `crit` % rot. Sensoren ohne `%` brauchen ein Attribut `max`.
+* **Verlauf:** kommt aus dem Recorder von Home Assistant und wird alle 5 Minuten neu geladen.
+* Antippen öffnet die Details der jeweiligen Entität.
 
 ## Honeypot-Zusammenfassung
 

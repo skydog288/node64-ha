@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.node64.const import DOMAIN
-from custom_components.node64.wargames import CARD_FILE, FRONTEND_DIR, URL_BASE, async_setup_frontend
+from custom_components.node64.wargames import CARD_FILE, FRONTEND_DIR, HOST_CARD_FILE, URL_BASE, async_setup_frontend
 
 from .conftest import ENTRY_DATA, FakeNode64Api
 
@@ -123,8 +123,9 @@ async def test_frontend_files_registered(hass: HomeAssistant) -> None:
     (config,) = hass.http.async_register_static_paths.call_args.args[0]
     assert config.url_path == URL_BASE
     assert config.path == str(FRONTEND_DIR)
-    url = urls.add.call_args.args[0]
-    assert url.startswith(f"{URL_BASE}/{CARD_FILE}?v=")
+    added = [c.args[0] for c in urls.add.call_args_list]
+    assert [u.split("?")[0] for u in added] == [f"{URL_BASE}/{CARD_FILE}", f"{URL_BASE}/{HOST_CARD_FILE}"]
+    assert all("?v=" in u for u in added)
 
 
 async def test_frontend_without_http(hass: HomeAssistant) -> None:
@@ -141,3 +142,14 @@ def test_bundled_files() -> None:
     assert "customElements.define('node64-wargames'" in js
     assert "node64.api_call" not in js and "'api_call'" not in js
     assert "itbutsmart" not in js.lower()
+
+
+def test_host_card_bundled() -> None:
+    """Host-Karte: liegt bei, lädt nichts aus dem Internet, hat einen visuellen Editor."""
+    js = (FRONTEND_DIR / HOST_CARD_FILE).read_text(encoding="utf-8")
+    assert "https://" not in js.replace("https://github.com/skydog288/node64-ha", "")
+    assert "customElements.define(TAG" in js and "const TAG = 'node64-host-card'" in js
+    assert "static getConfigForm()" in js and "static getStubConfig(" in js
+    assert "history/history_during_period" in js
+    assert "api_call" not in js
+    assert "itbutsmart" not in js.lower() and "192.168." not in js
