@@ -38,6 +38,10 @@ ENDPOINTS: dict[str, str] = {
     "certs": "/api/certs",
     "cdn64_hosts": "/api/cdn64/hosts",
     "cdn64_stats": "/api/cdn64/stats",
+    # VPN64 (ab Node64 1.7.25); /api/vpn64/cloud fehlt bewusst: es fragt bei jedem Abruf ipv64.net
+    "vpn64_status": "/api/vpn64/status",
+    "vpn64_clients": "/api/vpn64/clients",
+    "vpn64_uplink": "/api/vpn64/uplink",
 }
 METRICS_PATH = "/api/metrics"
 # Host mit Diensten (darunter die Gäste); {uid} wird URL-kodiert eingesetzt
@@ -63,6 +67,7 @@ GROUP_NAMES = {
     "proxy64": "PROXY64",
     "honeypot": "Honeypot64",
     "ipam64": "IPAM64",
+    "vpn64": "VPN64",
     "metrics": "Prometheus-Metriken",
 }
 
@@ -75,6 +80,7 @@ GROUP_MODULES = {
     "proxy64": "cdn64",
     "honeypot": "honeypot",
     "ipam64": "ipam64",
+    "vpn64": "vpn64",
 }
 
 SERVICE_API_CALL = "api_call"

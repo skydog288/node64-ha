@@ -31,6 +31,21 @@ from .helpers import as_list, ident, module_name
 from .interfaces import DATASET as IFACES, IFACE_SUFFIXES, current_iface_ids
 from .storage import DATASET as STORAGE, SVC_SUFFIXES, current_svc_ids
 from .tiles import DATASET as TILES, current_tile_ids
+from .vpn64 import (
+    CLI,
+    CLI_SUFFIXES,
+    CLIENTS as VPN_CLIENTS,
+    DEV,
+    DEV_SUFFIXES,
+    FIXED as VPN_FIXED,
+    SRV,
+    SRV_SUFFIXES,
+    STATUS as VPN_STATUS,
+    current_client_ids,
+    current_device_ids,
+    current_server_ids,
+    is_vpn_ident,
+)
 
 if TYPE_CHECKING:
     from .coordinator import Node64Coordinator
@@ -54,6 +69,7 @@ FIXED_UIDS = {
     "proxy_hosts",
     "honeypot_events_24h",
     "honeypot_exploits_24h",
+    *VPN_FIXED,
 }
 
 
@@ -85,6 +101,10 @@ FAMILIES = (
     Family("cert_", "certs", "certs", ("_days", "_expires", "_expiring", "_renew")),
     Family("proxy_", "cdn64_hosts", "hosts", ("",)),
     Family("module_", "modules", "modules", ("_running", "_problem", "_switch"), ident_fn=module_name),
+    # uid: vpnsrv_<uid>_running, vpndev_<uid>_rx, vpncli_<uid>_connected
+    Family(SRV, VPN_STATUS, "", SRV_SUFFIXES, current=current_server_ids),
+    Family(DEV, VPN_STATUS, "", DEV_SUFFIXES, current=current_device_ids),
+    Family(CLI, VPN_CLIENTS, "", CLI_SUFFIXES, current=current_client_ids),
 )
 
 
@@ -198,7 +218,9 @@ class StaleEntryCleaner:
         if removed:
             eid = self.entry.entry_id
             _remove_empty_devices(
-                self.hass, self.entry, lambda i: i.startswith(f"{eid}_monitor64_") or is_guest_ident(eid, i)
+                self.hass,
+                self.entry,
+                lambda i: i.startswith(f"{eid}_monitor64_") or is_guest_ident(eid, i) or is_vpn_ident(eid, i),
             )
 
 
@@ -225,3 +247,21 @@ def guest_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, de
         return False  # Details eines Hosts fehlen gerade – lieber nichts erlauben
     current = {guest_id(hid, g["key"]) for hid, items in (data.get(GUESTS) or {}).items() for g in items}
     return not (ids & current)
+
+
+def vpn_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, device: dr.DeviceEntry) -> bool:
+    """True, wenn das Gerät ein VPN64-Server, -Gerät oder eine Client-Verbindung ist, die es sicher nicht mehr gibt."""
+    eid = entry.entry_id
+    idents = {i for d, i in device.identifiers if d == DOMAIN and is_vpn_ident(eid, i)}
+    if not idents:
+        return False
+    data, errors = coordinator.data or {}, coordinator.errors
+    for ds in (VPN_STATUS, VPN_CLIENTS):
+        if data.get(ds) is None or ds in errors:
+            return False  # ohne frische Daten nichts erlauben
+    current = {
+        f"{eid}_vpn64_srv_{u}" for u in current_server_ids(data, errors) or set()
+    } | {f"{eid}_vpndev_{u}" for u in current_device_ids(data, errors) or set()} | {
+        f"{eid}_vpn64_cli_{u}" for u in current_client_ids(data, errors) or set()
+    }
+    return not (idents & current)

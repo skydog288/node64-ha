@@ -27,6 +27,7 @@ from .helpers import (
     state_text,
 )
 from .storage import build_svc_binary_sensors
+from .vpn64 import build_vpn_binary_sensors
 
 WARN_DAYS = 14
 
@@ -130,6 +131,7 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
         )
     yield from build_svc_binary_sensors(c, dev_names)
     yield from build_guest_binary_sensors(c, dev_names)
+    yield from build_vpn_binary_sensors(c)
 
     for cert in as_list(d.get("certs"), "certs"):
         cid = ident(cert)

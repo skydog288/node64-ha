@@ -85,7 +85,13 @@ async def test_devices(hass: HomeAssistant, fake_api: FakeNode64Api, mock_config
     host = next(d for d in devices if (DOMAIN, f"{mock_config_entry.entry_id}_monitor64_uid-srv") in d.identifiers)
     assert guests
     assert all(d.via_device_id == host.id for d in guests)
-    assert all(d.via_device_id == main.id for d in devices if d.id != main.id and d not in guests)
+    # VPN64-Geräte (Handy, Laptop …) hängen an ihrem VPN-Server
+    vpn_prefix = f"{mock_config_entry.entry_id}_vpndev_"
+    vpn = [d for d in devices if any(i.startswith(vpn_prefix) for _d, i in d.identifiers)]
+    server = next(d for d in devices if (DOMAIN, f"{mock_config_entry.entry_id}_vpn64_srv_srv1") in d.identifiers)
+    assert vpn
+    assert all(d.via_device_id == server.id for d in vpn)
+    assert all(d.via_device_id == main.id for d in devices if d.id != main.id and d not in guests + vpn)
 
     dns = next(d for d in devices if d.name == "Node64 192.0.2.15 DNS64")
     assert dns.sw_version == "1.46.0"  # Version des Moduls
