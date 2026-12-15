@@ -1,4 +1,4 @@
-"""WARgames-Karte: Honeypot-Angriffe der Node als Weltkarte im Dashboard.
+"""Dashboard-Karten: WARgames (Honeypot-Angriffe als Weltkarte) und Host-Karte.
 
 * Die Integration liefert die Karte selbst aus (``/node64_static/…``) und meldet sie
   beim Frontend an – Nutzer müssen keine Ressource anlegen. Schrift (VT323) und
@@ -31,6 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 URL_BASE = "/node64_static"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 CARD_FILE = "node64-wargames.js"
+HOST_CARD_FILE = "node64-host-card.js"  # custom:node64-host-card, siehe frontend/
 WS_HONEYPOT = "node64/honeypot"
 DEFAULT_LIMIT = 400
 MAX_LIMIT = 1000
@@ -39,7 +40,7 @@ STATUS_PATH = "/api/honeypot/status"
 
 
 async def async_setup_frontend(hass: HomeAssistant) -> None:
-    """Dateien der Karte ausliefern und das Modul beim Frontend anmelden."""
+    """Dateien der Karten ausliefern und die Module beim Frontend anmelden."""
     if hass.http is None:  # ohne HTTP (z. B. in Tests) gibt es nichts auszuliefern
         return
     await hass.http.async_register_static_paths([StaticPathConfig(URL_BASE, str(FRONTEND_DIR), True)])
@@ -49,7 +50,8 @@ async def async_setup_frontend(hass: HomeAssistant) -> None:
         _LOGGER.debug("Node64: Frontend nicht geladen, WARgames-Karte wird nicht angemeldet")
         return
     version = (await async_get_integration(hass, DOMAIN)).version
-    add_extra_js_url(hass, f"{URL_BASE}/{CARD_FILE}?v={version}")
+    for name in (CARD_FILE, HOST_CARD_FILE):
+        add_extra_js_url(hass, f"{URL_BASE}/{name}?v={version}")
 
 
 @callback
