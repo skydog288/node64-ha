@@ -1,13 +1,13 @@
-Node64 for Home Assistant
-Copyright (c) 2026 skydog288 – code licensed under the MIT License (see LICENSE).
+Node64 für Home Assistant
+Copyright (c) 2026 skydog288 – Code unter der MIT-Lizenz (siehe LICENSE).
 
-The Node64 logo and the icons derived from it are NOT covered by the MIT License:
+Das Node64-Logo und die daraus abgeleiteten Icons fallen NICHT unter die MIT-Lizenz:
   - custom_components/node64/brand/*.png
   - docs/node64_dark.svg, docs/logo_dark.png, docs/logo_light.png
-Logo: Dennis, ipv64.net. 
+Logo: Dennis Schröder, ipv64.net (https://ipv64.net)
 
-Bundled with the WARgames card (custom_components/node64/frontend/), under their own licenses:
-  - VT323 font (vt323.woff2): Copyright 2011 The VT323 Project Authors,
-    SIL Open Font License 1.1 – see LICENSE-VT323.txt
-  - World map (land-110m.json) from world-atlas: Copyright 2013-2019 Michael Bostock,
-    ISC License – see LICENSE-world-atlas.txt; data from Natural Earth (public domain)
+Mit der WARgames-Karte ausgeliefert (custom_components/node64/frontend/), jeweils unter eigener Lizenz:
+  - Schrift VT323 (vt323.woff2): Copyright 2011 The VT323 Project Authors,
+    SIL Open Font License 1.1 – siehe LICENSE-VT323.txt
+  - Weltkarte (land-110m.json) aus world-atlas: Copyright 2013-2019 Michael Bostock,
+    ISC-Lizenz – siehe LICENSE-world-atlas.txt; Daten von Natural Earth (gemeinfrei)

@@ -2,49 +2,51 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/logo_dark.png">
   <img alt="Node64" src="docs/logo_light.png" height="64">
 </picture>
-# Node64 for Home Assistant
-
-*(Deutsche Dokumentation weiter unten)*
-
-Unofficial **Home Assistant Custom Component** (HACS integration) for **Node64** (ipv64.net homelab container). Communicates locally via the Node64 JSON API (`/api/…`) and `/api/metrics` without any cloud dependency.
-
-### Key Features
-* **Full Module Monitoring:** Sensors, binary sensors, and switches for **Healthchecks**, **Monitor64**, **DNS64**, **DynDNS64**, **PROXY64**, **Honeypot64**, **IPAM64**, **VPN64**, and **Certificates**.
-* **Monitor64 Hosts & Guests:** Automatic device discovery for hosts, Proxmox network interfaces, storage pools, backup jobs, VMs, LXC containers, and Docker containers.
-* **VPN64 (Node64 1.7.25+):** Every WireGuard server, VPN device and site-to-site client becomes a device: connected, last handshake, traffic, expiry, plus switches to enable/disable and a select for the access level.
-* **Services & Automations:** Includes actions to pause/resume the DNS64 filter (`node64.dns64_pause`, `node64.dns64_resume`) and execute custom API calls (`node64.api_call`).
-* **Local Network Discovery:** Built-in subnet scan on port `8080` and Zeroconf (`_node64._tcp.local.`) support.
-* **Host card:** A bundled Lovelace card (`custom:node64-host-card`) shows one device at a glance: state edge, type and IP, CPU/RAM/Disk bars and a history sparkline – entities picked in the visual editor.
-* **WARgames card:** A bundled Lovelace card (`custom:node64-wargames`) shows Honeypot64 attacks as a world map – no resource setup, no external downloads.
-
-### Quick Installation (HACS)
-1. Open **HACS**, search for **Node64**, click **Download**, and **restart Home Assistant**.
-2. Go to **Settings → Devices & Services → Add Integration → Node64** and enter your local Node64 API key (`node64_…`).
-
-If Node64 does not show up in the HACS search yet, add it once as a custom repository:
-**HACS** → **⋮** → **Custom repositories** → `https://github.com/skydog288/node64-ha`, category **Integration**.
-
-*Note: Requires Home Assistant **2026.10** or newer. This is a community project and is not officially affiliated with or supported by ipv64.net.*
-
----
-
 # Node64 für Home Assistant
 
-Inoffizielle Integration für [Node64](https://node64.de) (Homelab-Container von ipv64.net).
-Spricht lokal mit der Node64-JSON-API (`/api/…`) und `/api/metrics`. Keine Cloud.
+Inoffizielle Integration für [Node64](https://node64.de), den Homelab-Container von
+[Dennis Schröder](https://ipv64.net) (ipv64.net). Spricht lokal mit der Node64-JSON-API (`/api/…`)
+und `/api/metrics`. Keine Cloud.
 
 > Nicht von ipv64.net entwickelt oder unterstützt. Fehler und Wünsche zur Integration bitte als
 > [Issue in diesem Repository](https://github.com/skydog288/node64-ha/issues).
 
+### Das kann die Integration
+
+* **Alle Module:** Sensoren, Binärsensoren und Schalter für **Healthchecks**, **Monitor64**, **DNS64**,
+  **DynDNS64**, **PROXY64**, **Honeypot64**, **IPAM64**, **VPN64** und **Zertifikate**.
+* **Monitor64-Hosts und -Gäste:** eigene Geräte für Hosts, Netzwerk-Schnittstellen von Proxmox, Speicher,
+  Backup-Jobs, VMs, LXC- und Docker-Container.
+* **VPN64 (ab Node64 1.7.25):** jeder WireGuard-Server, jedes VPN-Gerät und jede Site-to-Site-Verbindung wird
+  ein Gerät – mit Schaltern zum Freigeben/Sperren und einer Auswahl für den Zugriff.
+* **Aktionen:** DNS64-Filter pausieren/fortsetzen (`node64.dns64_pause`, `node64.dns64_resume`) und eigene
+  API-Aufrufe (`node64.api_call`).
+* **Automatische Erkennung:** Netzsuche auf Port `8080` und Zeroconf (`_node64._tcp.local.`).
+* **Host-Karte** (`custom:node64-host-card`) und **WARgames-Karte** (`custom:node64-wargames`) für das
+  Dashboard – ohne Ressourcen-Einrichtung, ohne Downloads aus dem Internet.
+
 ## Installation über HACS
+
+Node64 steht im HACS-Standardkatalog.
 
 1. HACS öffnen, nach „Node64“ suchen, *Herunterladen*, Home Assistant **neu starten**.
 2. Weiter mit Schritt 3 unten.
 
-Taucht Node64 in der HACS-Suche noch nicht auf, einmalig als benutzerdefiniertes Repository hinzufügen:
-HACS → ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/skydog288/node64-ha`, Typ *Integration*.
-
 Voraussetzung: Home Assistant 2026.10 oder neuer.
+
+### Umstieg von einer früheren Installation
+
+**Nichts deinstallieren.** Bereiche, Labels, Namen, Optionen und alle entity_ids hängen am Eintrag
+unter *Einstellungen → Geräte & Dienste → Node64*, nicht an den Dateien.
+
+* **Bisher als benutzerdefiniertes Repository in HACS:** Es ist dasselbe Repository, HACS kennt die
+  Integration also schon. Updates kommen wie gewohnt, der Eintrag unter *HACS → ⋮ → Benutzerdefinierte
+  Repositories* kann einfach stehen bleiben.
+* **Bisher von Hand kopiert:** In HACS „Node64“ *Herunterladen* – das überschreibt nur die Dateien in
+  `config/custom_components/node64`. Danach Home Assistant neu starten.
+
+Nur wer die Integration unter *Geräte & Dienste* **löscht**, verliert Geräte, Bereiche und Einstellungen
+und muss sie neu vergeben.
 
 ## Installation (manuell)
 
@@ -293,9 +295,11 @@ Schlüssel und Platzhalter vollständig sind.
 
 ## Icon und Logo
 
-**Logo: Dennis, ipv64.net** – nicht Teil der MIT-Lizenz.
+**Logo: [Dennis Schröder](https://ipv64.net), ipv64.net** – nicht Teil der MIT-Lizenz.
 
-Liegen in `custom_components/node64/brand/` (ab Home Assistant 2026.x liest HA sie direkt von dort):
+Liegen in `custom_components/node64/brand/` (ab Home Assistant 2026.3 liest HA sie direkt von dort,
+im HACS-Katalog zeigt Home Assistant sie über `brands.home-assistant.io/marketplace/node64/` aus dem
+neuesten Release):
 `icon.png` (256 px, quadratisch, der „64“-Kasten), `logo.png` für das helle und `dark_logo.png` für das dunkle
 Design (128 px hoch), jeweils mit `@2x`-Variante. Quelle ist `docs/node64_dark.svg`.
 
@@ -319,4 +323,4 @@ Bei jedem Push und Pull Request prüft GitHub Actions automatisch: Ruff, Tests,
 
 ## Lizenz
 
-Code: [MIT](LICENSE). Das Node64-Logo (Urheber: Dennis, ipv64.net) ist davon ausgenommen, siehe [NOTICE](NOTICE).
+Code: [MIT](LICENSE). Das Node64-Logo (Urheber: [Dennis Schröder](https://ipv64.net)) ist davon ausgenommen, siehe [NOTICE](NOTICE).
