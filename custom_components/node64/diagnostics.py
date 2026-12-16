@@ -45,6 +45,8 @@ REDACT = {
     "network",
     "peer",
     "gateway",
+    "via_detail",  # Routing-Tabelle: VPN-Adresse des Geräts
+    "networks",  # Netze hinter VPN-Geräten (Attribut)
 }
 
 # Label-Werte der Metriken können Zertifikats- und Hostnamen enthalten: alle schwärzen außer diesen

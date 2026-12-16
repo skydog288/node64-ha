@@ -141,6 +141,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.raw.pop(name, None)
         self.errors = errors
         data["_missing"] = sorted(self._missing)
+        data["_fetched"] = now  # Zeitpunkt des Abrufs (VPN-Karte: Datenrate aus der Differenz)
         return data
 
     async def _update_host_details(

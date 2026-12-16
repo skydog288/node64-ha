@@ -156,13 +156,14 @@ def _status_attrs(data: dict) -> dict | None:
         "supported": status.get("supported"),
         "checks": {str(c.get("key")): c.get("state") for c in as_list(status.get("checks"))},
         "servers": len(servers(data)),
+        "home_nets": [str(n) for n in status.get("home_nets") or [] if isinstance(n, str)],
     }
 
 
 def _server_attrs(srv: dict | None) -> dict | None:
     if not srv:
         return None
-    keys = ("port", "interface", "access", "enabled", "nat", "local", "error")
+    keys = ("net4", "net6", "port", "interface", "access", "enabled", "nat", "local", "error")
     return {k: srv[k] for k in keys if srv.get(k) not in (None, "")}
 
 
@@ -173,6 +174,10 @@ def _device_attrs(data: dict, dev: dict | None) -> dict | None:
     out: dict[str, Any] = {k: dev[k] for k in keys if dev.get(k) not in (None, "")}
     if srv := find_server(data, str(dev.get("server"))):
         out["server"] = _name(srv)
+    from .vpnmap import device_networks  # spät: vpnmap importiert vpn64
+
+    if nets := device_networks(data, str(dev.get("uid"))):
+        out["networks"] = nets
     cloud = dev.get("cloud")
     if isinstance(cloud, dict):
         out["cloud_connected"] = cloud.get("connected")

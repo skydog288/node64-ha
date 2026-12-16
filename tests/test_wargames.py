@@ -8,7 +8,14 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.node64.const import DOMAIN
-from custom_components.node64.wargames import CARD_FILE, FRONTEND_DIR, HOST_CARD_FILE, URL_BASE, async_setup_frontend
+from custom_components.node64.wargames import (
+    CARD_FILE,
+    FRONTEND_DIR,
+    HOST_CARD_FILE,
+    URL_BASE,
+    VPN_CARD_FILE,
+    async_setup_frontend,
+)
 
 from .conftest import ENTRY_DATA, FakeNode64Api
 
@@ -124,7 +131,9 @@ async def test_frontend_files_registered(hass: HomeAssistant) -> None:
     assert config.url_path == URL_BASE
     assert config.path == str(FRONTEND_DIR)
     added = [c.args[0] for c in urls.add.call_args_list]
-    assert [u.split("?")[0] for u in added] == [f"{URL_BASE}/{CARD_FILE}", f"{URL_BASE}/{HOST_CARD_FILE}"]
+    assert [u.split("?")[0] for u in added] == [
+        f"{URL_BASE}/{CARD_FILE}", f"{URL_BASE}/{HOST_CARD_FILE}", f"{URL_BASE}/{VPN_CARD_FILE}"
+    ]
     assert all("?v=" in u for u in added)
 
 
