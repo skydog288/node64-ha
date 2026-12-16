@@ -42,6 +42,7 @@ ENDPOINTS: dict[str, str] = {
     "vpn64_status": "/api/vpn64/status",
     "vpn64_clients": "/api/vpn64/clients",
     "vpn64_uplink": "/api/vpn64/uplink",
+    "vpn64_routing": "/api/vpn64/routing",  # Netze hinter Geräten, Heimnetz (für die VPN-Karte)
 }
 METRICS_PATH = "/api/metrics"
 # Host mit Diensten (darunter die Gäste); {uid} wird URL-kodiert eingesetzt

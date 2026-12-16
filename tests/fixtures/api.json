@@ -738,5 +738,29 @@
     "endpoint": "gw.example.net:51820",
     "peer": "p0",
     "error": "kein Handshake"
+  },
+  "/api/vpn64/routing": {
+    "routes": [
+      {
+        "kind": "home",
+        "network": "192.0.2.0/24",
+        "state": "on"
+      },
+      {
+        "kind": "vpn",
+        "network": "198.51.100.0/24",
+        "state": "on",
+        "via": "Familie"
+      },
+      {
+        "device": "dev1",
+        "kind": "device",
+        "manual": true,
+        "network": "203.0.113.0/24",
+        "state": "on",
+        "via": "Handy",
+        "via_detail": "198.51.100.2 · Familie"
+      }
+    ]
   }
 }

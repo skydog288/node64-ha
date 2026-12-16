@@ -22,8 +22,8 @@ und `/api/metrics`. Keine Cloud.
 * **Aktionen:** DNS64-Filter pausieren/fortsetzen (`node64.dns64_pause`, `node64.dns64_resume`) und eigene
   API-Aufrufe (`node64.api_call`).
 * **Automatische Erkennung:** Netzsuche auf Port `8080` und Zeroconf (`_node64._tcp.local.`).
-* **Host-Karte** (`custom:node64-host-card`) und **WARgames-Karte** (`custom:node64-wargames`) für das
-  Dashboard – ohne Ressourcen-Einrichtung, ohne Downloads aus dem Internet.
+* **VPN-Karte** (`custom:node64-vpn-card`), **Host-Karte** (`custom:node64-host-card`) und **WARgames-Karte**
+  (`custom:node64-wargames`) für das Dashboard – ohne Ressourcen-Einrichtung, ohne Downloads aus dem Internet.
 
 ## Installation über HACS
 
@@ -113,7 +113,8 @@ Neue Checks/Hosts/Zertifikate erscheinen automatisch.
 
 ### VPN64
 
-Ab Node64 1.7.25 liest die Integration `/api/vpn64/status`, `/api/vpn64/clients` und `/api/vpn64/uplink`.
+Ab Node64 1.7.25 liest die Integration `/api/vpn64/status`, `/api/vpn64/clients` und `/api/vpn64/uplink`,
+wo vorhanden auch `/api/vpn64/routing` (Heimnetz und Netze hinter VPN-Geräten, für die VPN-Karte).
 Ist das Modul aus, antwortet die Node mit 404 und es entstehen keine VPN-Entitäten. VPN-Geräte heißen in
 Home Assistant „VPN64 <Name>“, damit sie nicht mit dem echten Handy aus der Companion-App verwechselt werden.
 
@@ -240,6 +241,38 @@ disk_entity: sensor.monitor64_ws_pve01_disk
 * **Balken:** grün, ab `warn` % orange, ab `crit` % rot. Sensoren ohne `%` brauchen ein Attribut `max`.
 * **Verlauf:** kommt aus dem Recorder von Home Assistant und wird alle 5 Minuten neu geladen.
 * Antippen öffnet die Details der jeweiligen Entität.
+
+## VPN-Karte
+
+Die dritte mitgelieferte Karte zeigt die VPN64-Verbindungen so wie die Node selbst: links die VPN-Geräte,
+in der Mitte die VPN-Server dieser Node, rechts, was erreichbar ist (Heimnetz, Internet, Site-to-Site-Standorte
+und der CloudRouter64). Der **Datenverkehr fließt als Punkte** über die Linien – grün zum Gerät, blau vom Gerät,
+je mehr Daten, desto mehr und schnellere Punkte. Die aktuelle Rate steht zusätzlich in der Karte des Geräts.
+
+```yaml
+type: custom:node64-vpn-card
+```
+
+Mehr braucht es nicht: Neue VPN-Geräte, Server und Standorte erscheinen von selbst. Im Karten-Dialog heißt
+sie **Node64 VPN**. Optionen (auch im visuellen Editor):
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `title` | `Verbindungen` | Überschrift |
+| `animate` | `true` | Datenverkehr als fließende Punkte; `false` zeigt nur die Linien |
+| `show_internet` | `true` | Internet auch zeigen, wenn es für kein Gerät freigegeben ist |
+| `config_entry_id` | – | Nur bei mehreren Nodes: welche Node |
+
+* **Farben:** grün = verbunden, dunkelgrün gestrichelt = bereit (darf sich verbinden, ist gerade nicht da),
+  grau = gesperrt, abgelaufen oder aus.
+* **Erreichbar:** Heimnetz und Internet leuchten, wenn mindestens ein verbundenes Gerät dorthin darf
+  (Einstellung „Zugriff“ am Gerät). Netze hinter einem Gerät (z. B. das LAN am Zweitstandort) stehen unter dem Gerät.
+* **Antippen** öffnet die Details – dort liegen auch „Zugang erlaubt“ und „Zugriff“.
+* **Rate:** kommt aus der Differenz zweier Abrufe der Integration (Abrufintervall, Standard 60 s), ist also
+  ein Durchschnitt der letzten Minute. Wer „Bewegung reduzieren“ im Betriebssystem eingestellt hat, sieht keine Punkte.
+* Die Daten kommen über den WebSocket-Befehl `node64/vpn` aus dem letzten Abruf der Integration. Er liest nur,
+  funktioniert auch für Benutzer ohne Admin-Rechte (Wandtablet) und gibt keine Schlüssel und keine
+  Gegenstellen-Adressen heraus. Netze hinter Geräten liefert die Node ab der Version mit `/api/vpn64/routing`.
 
 ## Honeypot-Zusammenfassung
 

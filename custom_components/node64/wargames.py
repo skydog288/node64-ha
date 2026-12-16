@@ -1,4 +1,4 @@
-"""Dashboard-Karten: WARgames (Honeypot-Angriffe als Weltkarte) und Host-Karte.
+"""Dashboard-Karten: WARgames (Honeypot-Angriffe als Weltkarte), Host-Karte und VPN-Karte.
 
 * Die Integration liefert die Karte selbst aus (``/node64_static/…``) und meldet sie
   beim Frontend an – Nutzer müssen keine Ressource anlegen. Schrift (VT323) und
@@ -32,6 +32,7 @@ URL_BASE = "/node64_static"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 CARD_FILE = "node64-wargames.js"
 HOST_CARD_FILE = "node64-host-card.js"  # custom:node64-host-card, siehe frontend/
+VPN_CARD_FILE = "node64-vpn-card.js"  # custom:node64-vpn-card, Daten aus vpnmap.py
 WS_HONEYPOT = "node64/honeypot"
 DEFAULT_LIMIT = 400
 MAX_LIMIT = 1000
@@ -50,13 +51,16 @@ async def async_setup_frontend(hass: HomeAssistant) -> None:
         _LOGGER.debug("Node64: Frontend nicht geladen, WARgames-Karte wird nicht angemeldet")
         return
     version = (await async_get_integration(hass, DOMAIN)).version
-    for name in (CARD_FILE, HOST_CARD_FILE):
+    for name in (CARD_FILE, HOST_CARD_FILE, VPN_CARD_FILE):
         add_extra_js_url(hass, f"{URL_BASE}/{name}?v={version}")
 
 
 @callback
 def async_setup_websocket(hass: HomeAssistant) -> None:
+    from .vpnmap import ws_vpn
+
     websocket_api.async_register_command(hass, ws_honeypot)
+    websocket_api.async_register_command(hass, ws_vpn)
 
 
 def _error_code(err: Exception) -> str:
