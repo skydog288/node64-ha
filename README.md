@@ -11,6 +11,9 @@ und `/api/metrics`. Keine Cloud.
 > Nicht von ipv64.net entwickelt oder unterstützt. Fehler und Wünsche zur Integration bitte als
 > [Issue in diesem Repository](https://github.com/skydog288/node64-ha/issues).
 
+**Projektseite:** Überblick, Dashboard-Karten und Installation auf einen Blick unter
+[itbutsmart.de/node64](https://itbutsmart.de/node64/).
+
 ### Das kann die Integration
 
 * **Alle Module:** Sensoren, Binärsensoren und Schalter für **Healthchecks**, **Monitor64**, **DNS64**,
@@ -353,6 +356,13 @@ Die Tests laufen ohne echte Node: `tests/conftest.py` ersetzt die API durch
 
 Bei jedem Push und Pull Request prüft GitHub Actions automatisch: Ruff, Tests,
 [Hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) und die HACS-Validierung.
+
+## Links
+
+* Projektseite der Integration: [itbutsmart.de/node64](https://itbutsmart.de/node64/)
+* Node64: [node64.de](https://node64.de), Dokumentation unter [node64.de/docs](https://node64.de/docs/)
+* ipv64.net von Dennis Schröder: [ipv64.net](https://ipv64.net)
+* Fehler und Wünsche: [Issues](https://github.com/skydog288/node64-ha/issues)
 
 ## Lizenz
 
