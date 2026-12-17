@@ -40,7 +40,7 @@ CLIENTS = "vpn64_clients"
 UPLINK = "vpn64_uplink"
 
 # Darf erreichen (Feld ``access`` am Gerät); Reihenfolge wie in der Oberfläche der Node
-ACCESS_OPTIONS = ["home", "sites", "all", "inet", "vpn"]
+ACCESS_OPTIONS = ["home", "sites", "all", "vpn_inet", "inet", "vpn"]  # vpn_inet ab Node64 1.7.30
 WAY_OPTIONS = ["direct", "cloud", "both"]
 # Prüfungen der Voraussetzungen, die kein Problem sind ("warn" z. B. bei fehlendem IPv6-Forwarding)
 CHECK_OK = {"ok", "info", "warn"}
