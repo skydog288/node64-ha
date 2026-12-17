@@ -107,7 +107,7 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | PROXY64 | Proxy-Hosts (Zahl + Erreichbarkeit je Host), Köder, Honeypot-Sperren, CDN-Kontingent |
 | Honeypot64 | Angreifer-IPs (24 h), Zugriffe/Sperren über PROXY64, Meldungen an ipv64 |
 | IPAM64 | Präfixe, Konflikte, Hinweise, unbekannte Geräte, letzter Netz-Scan |
-| VPN64 (ab Node64 1.7.25) | Übersicht: verbundene VPN-Geräte, Zahl der Geräte, „VPN-Problem“, Voraussetzungen erfüllt, Cloud-Verbindung zum CloudRouter64 (falls eingerichtet); je VPN-Server ein Gerät mit „läuft“, verbundene Geräte und **Schalter**; je VPN-Gerät (Handy, Laptop …) ein Gerät unter seinem Server mit „verbunden“, letzter Handshake, empfangen/gesendet, Verbindungsweg, Ablaufdatum, **Schalter** „Zugang erlaubt“ und **Auswahl** „Zugriff“ (Heimnetz, nur Internet für Gäste …); je Client-Verbindung (Site-to-Site) „verbunden“, Handshake, Verkehr, **Schalter** |
+| VPN64 (ab Node64 1.7.25) | Übersicht: verbundene VPN-Geräte, Zahl der Geräte, „VPN-Problem“, Voraussetzungen erfüllt, Cloud-Verbindung zum CloudRouter64 (falls eingerichtet); je VPN-Server ein Gerät mit „läuft“, verbundene Geräte und **Schalter**; je VPN-Gerät (Handy, Laptop …) ein Gerät unter seinem Server mit „verbunden“, letzter Handshake, empfangen/gesendet, Verbindungsweg, Ablaufdatum, **Schalter** „Zugang erlaubt“ und **Auswahl** „Zugriff“ (Heimnetz, VPN-Netz und Internet ohne Heimnetz ab 1.7.30, nur Internet für Gäste …); je Client-Verbindung (Site-to-Site) „verbunden“, Handshake, Verkehr, **Schalter** |
 | Zertifikate | je Zertifikat Restlaufzeit, Ablaufdatum, „läuft bald ab“ (< 14 Tage), Button „erneuern“ |
 
 Selten gebrauchte Werte sind anfangs deaktiviert und unter *Entitäten* einschaltbar.

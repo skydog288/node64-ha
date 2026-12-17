@@ -153,12 +153,17 @@ async def test_switch_and_select_send_only_changed_field(
         "select", "select_option",
         {"entity_id": _eid(hass, e, "select", "vpndev_dev2_access"), "option": "home"}, blocking=True,
     )
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": _eid(hass, e, "select", "vpndev_dev1_access"), "option": "vpn_inet"}, blocking=True,
+    )
     writes = [c for c in fake_api.calls if c[0] != "GET"]
     assert writes == [
         ("PUT", "/api/vpn64/devices/dev1", {"enabled": False}),
         ("PUT", "/api/vpn64/servers/srv1", {"enabled": True}),
         ("PUT", "/api/vpn64/clients/cli1", {"enabled": False}),
         ("PUT", "/api/vpn64/devices/dev2", {"access": "home"}),
+        ("PUT", "/api/vpn64/devices/dev1", {"access": "vpn_inet"}),
     ]
 
 

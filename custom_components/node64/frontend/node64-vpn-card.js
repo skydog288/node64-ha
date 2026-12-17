@@ -36,7 +36,7 @@ const TXT = {
   },
 };
 // Was ein Gerät mit diesem Zugriff erreicht (Feld access der Node)
-const REACH = { home: ['home'], sites: ['home', 'sites'], all: ['home', 'sites', 'inet'], inet: ['inet'], vpn: [] };
+const REACH = { home: ['home'], sites: ['home', 'sites'], all: ['home', 'sites', 'inet'], vpn_inet: ['inet'], inet: ['inet'], vpn: [] };
 const GREEN = '#4cd07d', READY = '#2f8a57', GREY = '#6b7686', ORANGE = '#F2A33A', BLUE = '#7aa7ec', RED = '#ef5d5d';
 const POLL = 30 * 1000;
 const UNIT = { B: 1, kB: 1e3, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KiB: 1024, MiB: 1048576, GiB: 1073741824, TiB: 1099511627776 };

@@ -217,6 +217,7 @@
           "home": "Heimnetz",
           "sites": "Heimnetz und CloudRouter-Netze",
           "all": "Alles über Zuhause (auch Internet)",
+          "vpn_inet": "VPN-Netz und Internet (ohne Heimnetz)",
           "inet": "Nur Internet (Gast)",
           "vpn": "Nur VPN-Netz"
         }
