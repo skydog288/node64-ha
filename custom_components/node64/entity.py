@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import Node64ConfigEntry, Node64Coordinator
+from .sources import sources_for
 
 # Übersetzungsschlüssel, oder (Schlüssel, Wert für {name}) bei Namen wie "{name} Antwortzeit"
 type EntityKey = str | tuple[str, str]
@@ -35,6 +36,7 @@ class Node64Entity(CoordinatorEntity[Node64Coordinator]):
     ) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{uid}"
+        self._sources = sources_for(uid)
         # Name kommt aus den Übersetzungen (strings.json / translations/*.json)
         if isinstance(key, tuple):
             key, placeholder = key
@@ -42,6 +44,11 @@ class Node64Entity(CoordinatorEntity[Node64Coordinator]):
         self._attr_translation_key = key
         # Eigenes Gerät (z. B. Monitor64-Gast) oder das Gerät der Gruppe
         self._attr_device_info = device or coordinator.device_info(group, sub, sub_name)
+
+    @property
+    def available(self) -> bool:
+        """Nur verfügbar, solange die eigene Datenquelle verlässliche Werte liefert."""
+        return super().available and all(self.coordinator.source_ok(s) for s in self._sources)
 
     def _safe(self, fn: Callable[[dict], Any] | None) -> Any:
         if fn is None or not self.coordinator.data:

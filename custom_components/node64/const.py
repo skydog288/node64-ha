@@ -51,6 +51,8 @@ MONITOR_HOST_PATH = "/api/monitor64/hosts/{uid}"
 GUEST_PROBE_EVERY = 30
 # Fehler beim Abruf der Details eines Hosts: errors["monitor_host_detail:<uid>"]
 DETAIL_ERROR = "monitor_host_detail"
+# So viele Abrufe hintereinander darf eine Quelle fehlschlagen, bevor ihr letzter Stand als veraltet gilt
+FAILURES_BEFORE_STALE = 3
 
 # Endpunkte, die sich langsam ändern oder teuer sind: Name -> (Pfad, Mindestabstand in Sekunden)
 SLOW_ENDPOINTS: dict[str, tuple[str, int]] = {

@@ -305,6 +305,14 @@ erreichbar, wird nichts gelöscht. Schaltest du die Gäste in den Optionen aus, 
 auf dieselbe Weise. Monitor64-Hosts und -Gäste, die es nicht mehr gibt, lassen sich außerdem direkt
 über *Gerät löschen* entfernen.
 
+### Wenn ein Modul oder Endpunkt ausfällt
+
+Schaltest du ein Modul auf der Node aus, zeigen seine Entitäten **„nicht verfügbar“** – nicht 0 oder „aus“.
+Schlägt nur ein einzelner Abruf fehl, bleibt der letzte Wert stehen. Nach **drei Fehlschlägen
+hintereinander** gilt er als veraltet, und die betroffenen Entitäten werden „nicht verfügbar“, bis die
+Node wieder antwortet. „API erreichbar“ bezieht sich auf die Node selbst und bleibt „an“, solange sie
+ihren Status liefert.
+
 ## Automatische Erkennung (Zeroconf)
 
 Die Integration lauscht auf den mDNS-Dienst **`_node64._tcp.local.`**. Kündigt eine Node sich so an,

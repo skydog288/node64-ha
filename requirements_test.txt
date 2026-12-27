@@ -1,2 +1,6 @@
-pytest-homeassistant-custom-component
+# Fest aufeinander abgestimmt – beim Anheben zusammen ändern.
+# habluetooth: muss zur homeassistant-Version passen, die das Test-Paket mitbringt
+# (siehe homeassistant/package_constraints.txt), sonst bricht jeder Test beim Start ab.
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==7.1.2
 ruff

@@ -18,6 +18,7 @@ from custom_components.node64.const import (
     CONF_MONITOR_GUESTS,
     CONF_MONITOR_STORAGE,
     DOMAIN,
+    FAILURES_BEFORE_STALE,
 )
 
 from .conftest import ENTRY_DATA, FakeNode64Api
@@ -163,12 +164,17 @@ async def test_detail_error_keeps_last_values(
         return await original(method, path, json=json, text=text)
 
     fake_api.request = failing
-    await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 2)
+    await _tick(hass, freezer, FAILURES_BEFORE_STALE - 1)
 
     entity_id = _eid(hass, mock_config_entry, "sensor", f"guest_{VM}_cpu")
     assert entity_id
     assert hass.states.get(entity_id).state == "3.2"
     assert "monitor_host_detail:uid-srv" in mock_config_entry.runtime_data.errors
+
+    # Danach gilt der Wert als veraltet; die Entität bleibt aber bestehen
+    await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 2)
+    assert _eid(hass, mock_config_entry, "sensor", f"guest_{VM}_cpu") == entity_id
+    assert hass.states.get(entity_id).state == "unavailable"
 
 
 async def test_deleted_guest_removed_after_grace_period(
