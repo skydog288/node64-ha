@@ -16,7 +16,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.node64.cleanup import MISSES_BEFORE_REMOVAL, parse_dynamic
-from custom_components.node64.const import CONF_MONITOR_STORAGE, DOMAIN
+from custom_components.node64.const import CONF_MONITOR_STORAGE, DOMAIN, FAILURES_BEFORE_STALE
 from custom_components.node64.storage import (
     hw_parts,
     read_metric,
@@ -273,9 +273,13 @@ async def test_kept_when_host_detail_fails(
         return await real(method, path, json, text)
 
     fake_api.request = flaky  # type: ignore[method-assign]
+    await _tick(hass, freezer, FAILURES_BEFORE_STALE - 1)
+    assert float(hass.states.get(used).state) == 51.9
+
+    # Danach gilt der Wert als veraltet; die Entität bleibt aber bestehen
     await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 1)
     assert _eid(hass, mock_config_entry, "sensor", f"svc_{PBS}/ds:WS-NAS_used") == used
-    assert float(hass.states.get(used).state) == 51.9
+    assert hass.states.get(used).state == "unavailable"
 
 
 async def test_lxc_disk(hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry) -> None:

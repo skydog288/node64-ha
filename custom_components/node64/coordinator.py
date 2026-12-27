@@ -33,6 +33,7 @@ from .const import (
     DETAIL_ERROR,
     DOMAIN,
     ENDPOINTS,
+    FAILURES_BEFORE_STALE,
     GROUP_MODULES,
     GROUP_NAMES,
     GUEST_PROBE_EVERY,
@@ -71,6 +72,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.raw: dict[str, Any] = {}
         self.errors: dict[str, str] = {}
         self._missing: set[str] = set()
+        self._failures: dict[str, int] = {}  # Quelle -> Fehlschläge hintereinander
         self._cycle = 0
         self._sem = asyncio.Semaphore(4)
         self.known_uids: set[str] = set()  # unique_ids der angelegten Entitäten
@@ -81,6 +83,26 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     def missing(self) -> list[str]:
         """Endpunkte, die mit 404 antworten (Modul aus oder unbekannt)."""
         return sorted(self._missing)
+
+    def source_ok(self, name: str) -> bool:
+        """False, wenn eine Quelle fehlt (404) oder ihr letzter Stand veraltet ist.
+
+        ``name`` ist ein Endpunkt oder "monitor_host_detail:<uid>" für die Details eines Hosts.
+        """
+        if name in self._missing or self._failures.get(name, 0) >= FAILURES_BEFORE_STALE:
+            return False
+        return name.startswith(f"{DETAIL_ERROR}:") or (self.data or {}).get(name) is not None
+
+    def _count_failure(self, name: str, err: str, had_data: bool) -> bool:
+        """Fehlschlag zählen; True, sobald der letzte Stand als veraltet gilt (einmalige Meldung im Log)."""
+        count = self._failures[name] = self._failures.get(name, 0) + 1
+        if count == FAILURES_BEFORE_STALE and had_data:
+            _LOGGER.warning("Node64: %s antwortet nicht mehr (%s) – Werte gelten als veraltet", name, err)
+        return count >= FAILURES_BEFORE_STALE
+
+    def _count_success(self, name: str) -> None:
+        if self._failures.pop(name, 0) >= FAILURES_BEFORE_STALE:
+            _LOGGER.info("Node64: %s antwortet wieder", name)
 
     async def _fetch(self, name: str, path: str, text: bool = False) -> Any:
         async with self._sem:
@@ -118,13 +140,19 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from res
             if isinstance(res, Node64NotFound):
                 self._missing.add(name)
+                self._failures.pop(name, None)
                 continue
             if isinstance(res, Node64ConnectionError) and name == "status":
                 raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from res
             if isinstance(res, BaseException):
                 errors[name] = f"{type(res).__name__}: {res}"
                 data[name] = old.get(name)  # letzten Stand behalten
+                if name == "metrics":
+                    data["metrics"] = old.get("metrics") or []
+                    data["metrics_idx"] = old.get("metrics_idx") or {}
+                self._count_failure(name, type(res).__name__, bool(data[name]))
                 continue
+            self._count_success(name)
             if name == "metrics":
                 data["metrics"] = parse_prometheus(res) if isinstance(res, str) else []
                 data["metrics_idx"] = {m["key"]: m["value"] for m in data["metrics"]}
@@ -173,14 +201,21 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from res
             if isinstance(res, Node64NotFound):
                 self._guest_hosts.discard(hid)
+                self._failures.pop(f"{DETAIL_ERROR}:{hid}", None)
                 continue
             if isinstance(res, BaseException):
-                errors[f"{DETAIL_ERROR}:{hid}"] = f"{type(res).__name__}: {res}"
+                source = f"{DETAIL_ERROR}:{hid}"
+                errors[source] = f"{type(res).__name__}: {res}"
+                had_data = any(hid in old_set for old_set in old_sets.values())
+                stale = self._count_failure(source, type(res).__name__, had_data)
                 # letzten Stand behalten
                 for name, old_set in old_sets.items():
+                    if stale and name == DISK:
+                        continue  # "Datenträger" hängt an der Host-Liste: veralteten Wert weglassen
                     if hid in old_set:
                         out[name][hid] = old_set[hid]
                 continue
+            self._count_success(f"{DETAIL_ERROR}:{hid}")
             if kinds.get(hid) in IFACE_HOST_KINDS and (ifaces := iface_services(res)):
                 out[IFACES][hid] = ifaces
             if tiles := tile_services(res):
