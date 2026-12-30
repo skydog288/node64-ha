@@ -18,8 +18,8 @@ from homeassistant.util import dt as dt_util
 from .api import (
     Node64Api,
     Node64AuthError,
-    Node64ConnectionError,
     Node64NotFound,
+    Node64ResponseError,
 )
 from .const import (
     CONF_MONITOR_CONTAINERS,
@@ -46,6 +46,7 @@ from .helpers import as_list, find_module, first, ident, parse_prometheus
 from .interfaces import DATASET as IFACES, IFACE_HOST_KINDS, iface_services
 from .storage import DATASET as STORAGE, storage_services
 from .tiles import DATASET as TILES, DISK, disk_from_detail, tile_services
+from .validation import validate_response
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,7 +107,10 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _fetch(self, name: str, path: str, text: bool = False) -> Any:
         async with self._sem:
-            return await self.api.request("GET", path, text=text)
+            response = validate_response(name, await self.api.request("GET", path, text=text))
+            if name == "metrics" and not parse_prometheus(response):
+                raise Node64ResponseError("Keine gültigen Prometheus-Messwerte")
+            return response
 
     async def _async_update_data(self) -> dict[str, Any]:
         self._cycle += 1
@@ -138,12 +142,12 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         for (name, _path, _text), res in zip(jobs, results, strict=True):
             if isinstance(res, Node64AuthError):
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from res
+            if name == "status" and isinstance(res, BaseException):
+                raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from res
             if isinstance(res, Node64NotFound):
                 self._missing.add(name)
                 self._failures.pop(name, None)
                 continue
-            if isinstance(res, Node64ConnectionError) and name == "status":
-                raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from res
             if isinstance(res, BaseException):
                 errors[name] = f"{type(res).__name__}: {res}"
                 data[name] = old.get(name)  # letzten Stand behalten

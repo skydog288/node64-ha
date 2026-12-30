@@ -51,7 +51,7 @@ async def test_reenable_fixed_list(hass: HomeAssistant, fake_api: FakeNode64Api)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 3
+    assert entry.minor_version == 4
     assert reg.async_get(clients).disabled_by is None
     assert reg.async_get(by_user).disabled_by is user  # Wahl des Benutzers bleibt
     assert reg.async_get(not_listed) is None  # Altlast, in 1.3 entfernt

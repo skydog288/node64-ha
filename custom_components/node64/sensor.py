@@ -18,8 +18,11 @@ from .guests import build_guest_sensors
 from .helpers import (
     EXPIRY_KEYS,
     as_list,
+    check_ident,
+    check_label,
     days_left,
     find,
+    find_check,
     first,
     get_path,
     host_device_names,
@@ -153,12 +156,12 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
             state_class=SensorStateClass.MEASUREMENT, icon="mdi:check-circle",
         )
     for item in checks:
-        cid = ident(item)
+        cid = check_ident(item)
         if not cid or check_value(item, *LATENCY_KEYS) is None:
             continue
         yield N64Sensor(
-            c, f"check_{cid}_latency", ("check_latency", label(item)), "healthchecks",
-            lambda data, cid=cid: check_value(find(data, "checks", cid, "checks"), *LATENCY_KEYS),
+            c, f"check_{cid}_latency", ("check_latency", check_label(item)), "healthchecks",
+            lambda data, cid=cid: check_value(find_check(data, cid), *LATENCY_KEYS),
             unit=UnitOfTime.MILLISECONDS, device_class=SensorDeviceClass.DURATION,
             state_class=SensorStateClass.MEASUREMENT, precision=1,
         )

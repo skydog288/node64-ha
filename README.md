@@ -24,6 +24,8 @@ und `/api/metrics`. Keine Cloud.
   ein Gerät – mit Schaltern zum Freigeben/Sperren und einer Auswahl für den Zugriff.
 * **Aktionen:** DNS64-Filter pausieren/fortsetzen (`node64.dns64_pause`, `node64.dns64_resume`) und eigene
   API-Aufrufe (`node64.api_call`).
+* **Sicherer Datenabruf:** geprüfte API-Antworten, keine falsche Entwarnung bei API-Ausfällen,
+  gehashte Healthcheck-IDs und geschwärzte Healthcheck-Tokens in Attributen und Diagnose-Downloads.
 * **Automatische Erkennung:** Netzsuche auf Port `8080` und Zeroconf (`_node64._tcp.local.`).
 * **VPN-Karte** (`custom:node64-vpn-card`), **Host-Karte** (`custom:node64-host-card`) und **WARgames-Karte**
   (`custom:node64-wargames`) für das Dashboard – ohne Ressourcen-Einrichtung, ohne Downloads aus dem Internet.
@@ -50,6 +52,15 @@ unter *Einstellungen → Geräte & Dienste → Node64*, nicht an den Dateien.
 
 Nur wer die Integration unter *Geräte & Dienste* **löscht**, verliert Geräte, Bereiche und Einstellungen
 und muss sie neu vergeben.
+
+**Healthcheck-Sicherheitsmigration:** Beim ersten Start mit der neuen Integration werden vorhandene
+Healthcheck-Unique-IDs in der Entity Registry automatisch von Klartext auf SHA-256 umgestellt
+(Config-Entry-Migration 1.3 → 1.4). Normalerweise bleiben die Entity-IDs, benutzerdefinierten Namen,
+Bereiche und Automationen erhalten. Bereits vorhandene doppelte Registry-Einträge werden bereinigt;
+alte Ausführungsbuttons von Push-Checks entfallen. Siehe [Healthchecks](#healthchecks).
+
+Vor einem Update empfiehlt sich ein Home-Assistant-Backup. Die Umstellung lässt sich nicht durch
+ein bloßes Zurückkopieren der alten Integrationsdateien rückgängig machen.
 
 ## Installation (manuell)
 
@@ -96,7 +107,7 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 | Gerät | Entitäten |
 |---|---|
 | Node64 (Haupt) | Version, API erreichbar, Laufzeit, Startzeit, freier Speicher, Abgleich mit dem ipv64-Hub, je Modul „läuft“/„Fehler“ + **Schalter**, Button „Daten aktualisieren“ |
-| Healthchecks | je Check ein Binärsensor (up/down, pausiert = unbekannt) + Antwortzeit + Button „jetzt prüfen“; Zähler gesamt/gestört/ok, „irgendein Check gestört“, offene Störungen |
+| Healthchecks | je Check ein Binärsensor (up/down, pausiert = unbekannt) + Antwortzeit + Button „jetzt prüfen“ (nicht für Push-Checks); Zähler gesamt/gestört/ok, „irgendein Check gestört“, offene Störungen |
 | Monitor64 | je Host ein eigenes Gerät (erkannt über die uid) mit Zustand, Problem, CPU/RAM/Festplatte in %, Dienste, Probleme; Übersicht (Dienste je Zustand, offene/unquittierte Probleme) |
 | Monitor64-Proxmox-Hosts und NAS | zusätzlich am Host-Gerät je Netzwerk-Schnittstelle (z. B. `nic0`, `vmbr0`, `eth0`) eingehend/ausgehend in Mbit/s; deaktiviert: Auslastung in % |
 | Monitor64-Kachelwerte | je Dienst, den du in Monitor64 auf die Kachel eines Hosts gelegt hast (z. B. Toner), ein Sensor am Host-Gerät |
@@ -113,6 +124,26 @@ Einheiten, Gerätetypen und Zeitstempeln – keine automatisch erzeugten Entitä
 Selten gebrauchte Werte sind anfangs deaktiviert und unter *Entitäten* einschaltbar.
 Ausgeschaltete Module (die Node antwortet mit 404) werden übersprungen und regelmäßig neu geprüft.
 Neue Checks/Hosts/Zertifikate erscheinen automatisch.
+
+### Healthchecks
+
+Healthchecks erscheinen jeweils mit einem Verbindungsstatus und, sofern von der Node geliefert,
+einem Antwortzeit-Sensor. Ein pausierter Check hat den Zustand „unbekannt“.
+
+* **Pull-Checks** lassen sich mit dem Button „jetzt prüfen“ manuell ausführen.
+* **Push-Checks** warten auf einen eingehenden Ping. Für sie gibt es keinen Ausführungsbutton;
+  ein solcher manueller Aufruf würde von Node64 abgelehnt. Bereits vorhandene Buttons werden
+  entfernt, sobald ein gültiger Abruf den Push-Typ bestätigt.
+* **Token-Schutz:** Die internen Unique-IDs enthalten einen SHA-256-Hash statt des Tokens.
+  Bekannte Tokens werden auch in Check-Namen, Attributen, Freitext, URLs und Diagnose-Downloads
+  geschwärzt. Bei namenlosen Checks wird kein Token als Anzeigename verwendet.
+* **Wichtig beim Upgrade:** Historische Backups, Logs, Recorder-Daten oder früher erzeugte
+  Entity-IDs können weiterhin Klartext-Tokens enthalten. Diese Daten werden nicht rückwirkend
+  bereinigt. Bei einer tatsächlichen Offenlegung den betroffenen Token in Node64 erneuern und
+  die vertraulichen Altbestände prüfen.
+
+Der administrative Dienst `node64.api_call` gibt bewusst direkte API-Antworten zurück. Ergebnisse
+von Endpunkten mit Geheimnissen dürfen daher nicht ungeschützt weitergegeben oder protokolliert werden.
 
 ### VPN64
 
@@ -308,10 +339,28 @@ auf dieselbe Weise. Monitor64-Hosts und -Gäste, die es nicht mehr gibt, lassen 
 ### Wenn ein Modul oder Endpunkt ausfällt
 
 Schaltest du ein Modul auf der Node aus, zeigen seine Entitäten **„nicht verfügbar“** – nicht 0 oder „aus“.
-Schlägt nur ein einzelner Abruf fehl, bleibt der letzte Wert stehen. Nach **drei Fehlschlägen
-hintereinander** gilt er als veraltet, und die betroffenen Entitäten werden „nicht verfügbar“, bis die
-Node wieder antwortet. „API erreichbar“ bezieht sich auf die Node selbst und bleibt „an“, solange sie
-ihren Status liefert.
+Die Integration prüft bekannte Antwortstrukturen und Datentypen der JSON-Endpunkte sowie die
+Prometheus-Metriken. Zusätzliche Felder neuer Node64-Versionen bleiben zulässig.
+HTTP-Weiterleitungen werden nicht automatisch verfolgt: Die konfigurierte Adresse muss direkt
+auf die Node64-API zeigen.
+
+| Antwort der Node | Verhalten in Home Assistant |
+|---|---|
+| Gültiger Status (`/api/status`) | „API erreichbar“ ist an; die Modulabfragen werden ausgewertet. |
+| Status fehlt, ist ungültig oder schlägt fehl | Abruf fehlgeschlagen; „API erreichbar“ ist aus, abhängige Werte sind nicht verfügbar. |
+| Modul antwortet mit HTTP 404 | Betroffene Entitäten sofort nicht verfügbar; das Modul wird regelmäßig erneut geprüft. |
+| Einzelner Modulabruf scheitert, z. B. HTTP 500, Timeout, HTML oder ungültiges JSON | Letzter gültiger Messwert bleibt zunächst erhalten. |
+| Drei aufeinanderfolgende Fehlschläge desselben Moduls | Betroffene Entitäten nicht verfügbar, bis ein gültiger Abruf gelingt. |
+| Gültige Modulantwort nach einem Fehler | Messwerte und Verfügbarkeit werden wieder aktualisiert. |
+| HTTP 401 | Home Assistant fordert eine erneute Authentifizierung an. |
+
+So wird eine kaputte oder falsch konfigurierte API nicht mit „keine Störung“ verwechselt.
+Ein Modulfehler löst außerdem keine automatische Löschung seiner Entitäten aus.
+
+**Fehlersuche:** Erreichbarkeit, Port, HTTPS-Einstellung, Zertifikat und API-Key prüfen. Hinter einem
+Reverse Proxy muss die Node64-API ohne Weiterleitung auf eine HTML-Anmeldeseite erreichbar sein.
+Diagnosen können in Home Assistant unter *Einstellungen → Geräte & Dienste → Node64* heruntergeladen werden.
+Bekannte Healthcheck-Tokens und andere sensible Felder werden für den Diagnose-Download geschwärzt.
 
 ## Automatische Erkennung (Zeroconf)
 
@@ -362,7 +411,10 @@ Die Tests laufen ohne echte Node: `tests/conftest.py` ersetzt die API durch
 `FakeNode64Api`, die aus `tests/fixtures/api.json` und `metrics.txt` antwortet
 (erfundene Daten, gleiche Struktur wie Node64 1.7.16).
 
-Bei jedem Push und Pull Request prüft GitHub Actions automatisch: Ruff, Tests,
+Die Regressionstests decken auch ungültige API-Antworten, HTTP-Fehler, Ausfälle, die Migration
+bestehender Healthcheck-Unique-IDs, Push-Checks sowie die Token-Schwärzung ab.
+
+Bei Pushes auf `main` und bei Pull Requests prüft GitHub Actions automatisch: Ruff, Tests,
 [Hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) und die HACS-Validierung.
 
 ## Links

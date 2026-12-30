@@ -20,6 +20,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.node64.const import DOMAIN
+from custom_components.node64.helpers import hash_check_id
 
 from .conftest import FakeNode64Api, Node64AuthError, Node64ConnectionError
 
@@ -196,12 +197,12 @@ async def test_healthchecks(
     assert hass.states.get(_entity_id(hass, e, "sensor", "checks_up")).state == "1"
     assert hass.states.get(_entity_id(hass, e, "binary_sensor", "any_check_down")).state == STATE_ON
 
-    nas = hass.states.get(_entity_id(hass, e, "binary_sensor", "check_tok-nas"))
+    nas = hass.states.get(_entity_id(hass, e, "binary_sensor", f"check_{hash_check_id('tok-nas')}"))
     assert nas.state == STATE_OFF  # Verbindung = aus
     assert nas.attributes["last_message"] == "0/3 replies"
-    web = hass.states.get(_entity_id(hass, e, "binary_sensor", "check_tok-web"))
+    web = hass.states.get(_entity_id(hass, e, "binary_sensor", f"check_{hash_check_id('tok-web')}"))
     assert web.state == STATE_ON
-    latency = hass.states.get(_entity_id(hass, e, "sensor", "check_tok-web_latency"))
+    latency = hass.states.get(_entity_id(hass, e, "sensor", f"check_{hash_check_id('tok-web')}_latency"))
     assert latency.state == "3.9"
     assert latency.attributes["unit_of_measurement"] == "ms"
 
@@ -212,7 +213,8 @@ async def test_paused_check_is_unknown(
     fake_api.responses["/api/checks"][1]["paused"] = True
     await _setup(hass, mock_config_entry)
     e = mock_config_entry
-    assert hass.states.get(_entity_id(hass, e, "binary_sensor", "check_tok-nas")).state == STATE_UNKNOWN
+    nas = _entity_id(hass, e, "binary_sensor", f"check_{hash_check_id('tok-nas')}")
+    assert hass.states.get(nas).state == STATE_UNKNOWN
     assert hass.states.get(_entity_id(hass, e, "sensor", "checks_down")).state == "0"
 
 
@@ -295,7 +297,8 @@ async def test_buttons_and_switch_call_api(
     e = mock_config_entry
 
     await hass.services.async_call(
-        "button", "press", {"entity_id": _entity_id(hass, e, "button", "check_tok-nas_run")}, blocking=True
+        "button", "press", {"entity_id": _entity_id(hass, e, "button", f"check_{hash_check_id('tok-nas')}_run")},
+        blocking=True,
     )
     await hass.services.async_call(
         "button", "press", {"entity_id": _entity_id(hass, e, "button", "cert_5_renew")}, blocking=True

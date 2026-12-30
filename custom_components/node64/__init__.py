@@ -13,7 +13,13 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import Node64Api
 from .areas import async_setup_inheritance
-from .cleanup import StaleEntryCleaner, guest_device_is_stale, host_device_is_stale, vpn_device_is_stale
+from .cleanup import (
+    StaleEntryCleaner,
+    guest_device_is_stale,
+    host_device_is_stale,
+    remove_push_buttons,
+    vpn_device_is_stale,
+)
 from .const import CONF_API_KEY, CONF_INHERIT_AREA, CONF_SSL, CONF_VERIFY_SSL, DEFAULT_INHERIT_AREA, DOMAIN
 from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .helpers import first
@@ -69,6 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: Node64ConfigEntry) -> bo
     entry.runtime_data = coordinator
     _bind_to_node(hass, entry, coordinator)
     async_migrate_monitor_hosts(hass, entry, coordinator.data.get("monitor_hosts"))
+    remove_push_buttons(hass, entry, coordinator)
 
     # Vor dem Anlegen der Geräte: neue Geräte erben Bereich und Labels (Option)
     if entry.options.get(CONF_INHERIT_AREA, DEFAULT_INHERIT_AREA):

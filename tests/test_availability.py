@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.node64.api import Node64ApiError, Node64NotFound
 from custom_components.node64.cleanup import FIXED_UIDS
 from custom_components.node64.const import DETAIL_ERROR, FAILURES_BEFORE_STALE
+from custom_components.node64.helpers import hash_check_id
 from custom_components.node64.sources import FIXED_SOURCES, sources_for
 
 from .conftest import FakeNode64Api
@@ -64,7 +65,7 @@ async def test_module_off_is_no_all_clear(
         ("sensor", "monitor_problems"),
         ("binary_sensor", "any_check_down"),
         ("binary_sensor", "monitor_any_problem"),
-        ("button", "check_tok-nas_run"),
+        ("button", f"check_{hash_check_id('tok-nas')}_run"),
     ):
         assert _state(hass, e, platform, uid) == STATE_UNAVAILABLE, uid
     # Andere Module sind nicht betroffen
