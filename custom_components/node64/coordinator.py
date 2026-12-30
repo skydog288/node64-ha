@@ -23,6 +23,7 @@ from .api import (
     Node64NotFound,
     Node64RateLimitError,
     Node64ResponseError,
+    Node64TLSError,
 )
 from .capabilities import CapabilityManager
 from .const import (
@@ -169,6 +170,9 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._slow_due.clear()
         except Node64AuthError as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
+        except Node64TLSError as err:
+            self._record_transient(err)
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="tls_error") from err
         except Exception as err:
             self._record_transient(err)
             raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from err
@@ -200,6 +204,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["metrics"] = []
         data["metrics_idx"] = {}
         errors: dict[str, str] = {}
+        vpn_updated = dict(old.get("_vpn_updated") or {})
 
         for (name, _path, _text), res in zip(jobs, results, strict=True):
             if isinstance(res, Node64AuthError):
@@ -218,6 +223,8 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._count_failure(name, type(res).__name__, bool(data[name]))
                 continue
             self._count_success(name)
+            if name.startswith("vpn64_"):
+                vpn_updated[name] = now
             if name == "metrics":
                 data["metrics"] = parse_prometheus(res) if isinstance(res, str) else []
                 data["metrics_idx"] = {m["key"]: m["value"] for m in data["metrics"]}
@@ -232,10 +239,12 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         for name in self._missing | self._unsupported:
             self.raw.pop(name, None)
+            vpn_updated.pop(name, None)
         self.errors = errors
         data["_missing"] = sorted(self._missing)
         data["_unsupported"] = sorted(self._unsupported)
-        data["_fetched"] = now  # Zeitpunkt des Abrufs (VPN-Karte: Datenrate aus der Differenz)
+        data["_fetched"] = now
+        data["_vpn_updated"] = vpn_updated  # only successful VPN source samples
         return data
 
     async def _update_host_details(

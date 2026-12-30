@@ -8,9 +8,9 @@ from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_API_KEY
+from .const import CONF_API_KEY, CONF_DIAGNOSTIC_DETAILS, CONF_SSL, CONF_VERIFY_SSL
 from .coordinator import Node64ConfigEntry
-from .helpers import as_list, check_secrets, redact_check_secrets
+from .helpers import as_list, check_secrets, is_sensitive, redact_check_secrets
 
 # Nutzer hängen die Diagnose öffentlich an Issues: Geheimnisse, Adressen und eigene Domains schwärzen
 REDACT = {
@@ -48,6 +48,8 @@ REDACT = {
     "gateway",
     "via_detail",  # Routing-Tabelle: VPN-Adresse des Geräts
     "networks",  # Netze hinter VPN-Geräten (Attribut)
+    "authorization", "cookie", "set-cookie", "headers", "credentials", "psk", "preshared_key",
+    "privatekey", "client_secret", "access_key", "refresh_token", "url", "uri", "domain", "host",
 }
 
 # Label-Werte der Metriken können Zertifikats- und Hostnamen enthalten: alle schwärzen außer diesen
@@ -84,19 +86,52 @@ def redact_errors(errors: dict[str, str]) -> dict[str, str]:
     return {name: str(msg).partition(":")[0].strip() or "Fehler" for name, msg in errors.items()}
 
 
+_SECRET_TEXT = re.compile(
+    r"(?i)(?:node64_|mcp64_)[a-z0-9_-]+|bearer\s+[^\s]+|"
+    r"-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----|"
+    r"(?:token|api[_-]?key|password|secret)=[^&\s]+"
+)
+
+
+def redact_detail(value: Any) -> Any:
+    """Case-insensitive key filtering plus common credentials in free text."""
+    if isinstance(value, dict):
+        return {
+            redact_detail(key): REDACTED if str(key).lower() in REDACT or is_sensitive(str(key))
+            else redact_detail(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_detail(item) for item in value]
+    if isinstance(value, str):
+        return _SECRET_TEXT.sub(REDACTED, value)
+    return value
+
+
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Node64ConfigEntry) -> dict[str, Any]:
     coord = entry.runtime_data
-    raw = dict(coord.raw)
-    metrics = raw.pop("metrics", "")
-    secrets = set().union(*(check_secrets(item) for item in as_list(raw.get("checks"), "checks")))
-    return redact_check_secrets({
-        "entry": async_redact_data(dict(entry.data), REDACT),
+    result = {
+        "entry": {CONF_API_KEY: REDACTED, CONF_HOST: REDACTED,
+                  CONF_SSL: entry.data.get(CONF_SSL, False), CONF_VERIFY_SSL: entry.data.get(CONF_VERIFY_SSL, False)},
         "options": dict(entry.options),
         "module_ohne_antwort_404": coord.missing,
         "capabilities": coord.capabilities.diagnostics(),
         "poll_interval_seconds": coord.update_interval.total_seconds(),
         "unsupported_poll_sources": (coord.data or {}).get("_unsupported", []),
+        "fehler": redact_errors({name.partition(":")[0]: error for name, error in coord.errors.items()}),
+        "diagnostic_details": bool(entry.options.get(CONF_DIAGNOSTIC_DETAILS, False)),
+    }
+    if not result["diagnostic_details"]:
+        return result
+    raw = dict(coord.raw)
+    metrics = raw.pop("metrics", "")
+    secrets = set().union(*(check_secrets(item) for item in as_list(raw.get("checks"), "checks")))
+    if api_key := entry.data.get(CONF_API_KEY):
+        secrets.add(str(api_key))
+    result.update({
+        "entry": redact_detail(async_redact_data(dict(entry.data), REDACT)),
         "fehler": redact_errors(coord.errors),
-        "rohdaten": async_redact_data(raw, REDACT),
+        "rohdaten": redact_detail(async_redact_data(raw, REDACT)),
         "metriken_auszug": redact_metrics(metrics) if isinstance(metrics, str) else None,
-    }, secrets)
+    })
+    return redact_check_secrets(result, secrets)

@@ -20,7 +20,15 @@ from .cleanup import (
     remove_push_buttons,
     vpn_device_is_stale,
 )
-from .const import CONF_API_KEY, CONF_INHERIT_AREA, CONF_SSL, CONF_VERIFY_SSL, DEFAULT_INHERIT_AREA, DOMAIN
+from .const import (
+    CONF_API_KEY,
+    CONF_INHERIT_AREA,
+    CONF_READ_ONLY,
+    CONF_SSL,
+    CONF_VERIFY_SSL,
+    DEFAULT_INHERIT_AREA,
+    DOMAIN,
+)
 from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .helpers import first
 from .migration import async_migrate_entry, async_migrate_monitor_hosts
@@ -69,6 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: Node64ConfigEntry) -> bo
         entry.data[CONF_PORT],
         entry.data[CONF_API_KEY],
         entry.data.get(CONF_SSL, False),
+        read_only=entry.options.get(CONF_READ_ONLY, False),
     )
     coordinator = Node64Coordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()

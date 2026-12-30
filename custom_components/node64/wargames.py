@@ -4,8 +4,8 @@
   beim Frontend an – Nutzer müssen keine Ressource anlegen. Schrift (VT323) und
   Weltkarte (world-atlas) liegen bei, die Karte lädt nichts aus dem Internet.
 * Der WebSocket-Befehl ``node64/honeypot`` liefert Ereignisse und Status des Honeypots.
-  Er liest nur und steht jedem angemeldeten Benutzer offen, anders als
-  ``node64.api_call`` (nur Admins) – so funktioniert die Karte auch auf Wandtablets.
+  Er liest nur und ist je nach Node-Option auf Administratoren beschränkt;
+  für Wandtablets kann der Zugriff für angemeldete Benutzer erlaubt werden.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import voluptuous as vol
 from .api import Node64AuthError, Node64Error, Node64NotFound
 from .const import DOMAIN
 from .helpers import as_list
+from .security import card_allowed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +64,28 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_vpn)
 
 
+# Never forward unrestricted API objects to dashboard clients.
+_EVENT_FIELDS = {"time", "src", "country", "kind", "path", "src_port", "source", "service", "sni", "host", "user_agent"}
+
+
+def _safe_event(event: dict) -> dict:
+    result = {k: v[:1024] for k, v in event.items() if k in _EVENT_FIELDS and isinstance(v, str)}
+    if type(event.get("src_port")) is int:
+        result["src_port"] = event["src_port"]
+    if "path" in result and isinstance(result["path"], str):
+        result["path"] = result["path"].split("?", 1)[0].split("#", 1)[0]
+    return result
+
+
+def _safe_status(status: Any) -> dict | None:
+    if not isinstance(status, dict):
+        return None
+    result = {"running": status["running"]} if isinstance(status.get("running"), bool) else {}
+    if isinstance(report := status.get("report"), dict):
+        result["report"] = {k: report[k] for k in ("sources_today", "sources_total") if type(report.get(k)) is int}
+    return result
+
+
 def _error_code(err: Exception) -> str:
     if isinstance(err, Node64NotFound):
         return "not_found"  # Honeypot-Modul aus oder Node zu alt
@@ -88,6 +111,8 @@ async def ws_honeypot(hass: HomeAssistant, connection: websocket_api.ActiveConne
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "node_not_found", err.translation_key or str(err))
         return
+    if not card_allowed(coord, connection, msg["id"]):
+        return
     events, status = await asyncio.gather(
         coord.api.get(EVENTS_PATH.format(limit=msg["limit"])),
         coord.api.get(STATUS_PATH),
@@ -101,7 +126,7 @@ async def ws_honeypot(hass: HomeAssistant, connection: websocket_api.ActiveConne
     connection.send_result(
         msg["id"],
         {
-            "events": as_list(events, "events"),
-            "status": status if isinstance(status, dict) else None,
+            "events": [_safe_event(e) for e in as_list(events, "events")][:msg["limit"]],
+            "status": _safe_status(status),
         },
     )

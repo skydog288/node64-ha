@@ -11,7 +11,7 @@ from urllib.parse import quote
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .api import Node64ApiError, Node64AuthError, Node64Error, Node64NotFound
+from .api import Node64ApiError, Node64AuthError, Node64Error, Node64NotFound, Node64ReadOnlyError, Node64TLSError
 from .const import DOMAIN
 
 SENSITIVE = ("token", "secret", "password", "passwort", "hash", "cookie", "private", "api_key", "apikey")
@@ -283,6 +283,10 @@ def parse_prometheus(text: str) -> list[dict]:
 
 def api_error(err: Node64Error) -> HomeAssistantError:
     """Übersetzter Fehler für Aktionen, Schalter und Buttons, ohne den rohen Text der Node."""
+    if isinstance(err, Node64ReadOnlyError):
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="read_only")
+    if isinstance(err, Node64TLSError):
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="tls_error")
     if isinstance(err, Node64AuthError):
         return HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_auth")
     if isinstance(err, Node64NotFound):

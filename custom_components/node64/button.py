@@ -13,6 +13,7 @@ from .api import Node64Error
 from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .entity import Node64Entity, setup_discovery
 from .helpers import api_error, as_list, can_run_check, check_ident, check_label, find_check, ident, label
+from .security import ensure_write_allowed
 
 PARALLEL_UPDATES = 1
 
@@ -47,6 +48,7 @@ class ApiButton(Node64Entity, ButtonEntity):
 
     async def async_press(self) -> None:
         if self._path:
+            ensure_write_allowed(self.coordinator)
             try:
                 await self.coordinator.api.post(self._path, self._body)
             except Node64Error as err:
@@ -68,6 +70,7 @@ class CheckRunButton(ApiButton):
         return super().available and item is not None and can_run_check(item)
 
     async def async_press(self) -> None:
+        ensure_write_allowed(self.coordinator)
         item = find_check(self.coordinator.data, self._cid)
         if not self.available or item is None:
             raise api_error(Node64Error("Check nicht ausführbar"))

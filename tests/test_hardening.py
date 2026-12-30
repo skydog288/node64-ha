@@ -134,6 +134,7 @@ async def test_check_token_not_in_diagnostics_or_attributes(
     check["target"] = f"https://example.net/{token}"
     check["state"]["last_message"] = f"Ping {token}"
     await _setup(hass, mock_config_entry)
+    hass.config_entries.async_update_entry(mock_config_entry, options={"diagnostic_details": True})
     reg = er.async_get(hass)
     e = mock_config_entry
     entity = reg.async_get_entity_id("binary_sensor", DOMAIN, f"{e.entry_id}_check_{hash_check_id(token)}")
