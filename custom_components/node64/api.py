@@ -6,6 +6,8 @@ from typing import Any
 
 import aiohttp
 
+from .rate_limit import RequestLimiter, retry_after_seconds
+
 
 class Node64Error(Exception):
     """Basisfehler."""
@@ -35,6 +37,14 @@ class Node64ApiError(Node64Error):
         self.status = status
 
 
+class Node64RateLimitError(Node64ApiError):
+    """HTTP 429 or an active shared cooldown; no request is retried automatically."""
+
+    def __init__(self, retry_after: float) -> None:
+        super().__init__(429, "Rate limit aktiv")
+        self.retry_after = retry_after
+
+
 class Node64Api:
     """Spricht mit http(s)://host:port/api/…"""
 
@@ -47,6 +57,7 @@ class Node64Api:
         ssl: bool = False,
     ) -> None:
         self._session = session
+        self.limiter = RequestLimiter()
         self._base = f"{'https' if ssl else 'http'}://{host}:{port}"
         self._headers = {
             "Authorization": f"Bearer {api_key}",
@@ -65,6 +76,12 @@ class Node64Api:
         text: bool = False,
     ) -> Any:
         """Eine Anfrage senden. Gibt JSON (oder Text) zurück."""
+        async with self.limiter.slots:
+            if remaining := await self.limiter.acquire_start():
+                raise Node64RateLimitError(remaining)
+            return await self._request(method, path, json, text)
+
+    async def _request(self, method: str, path: str, json: Any, text: bool) -> Any:
         url = f"{self._base}{path}"
         try:
             async with asyncio.timeout(20):
@@ -75,9 +92,13 @@ class Node64Api:
                         raise Node64AuthError("API-Key ungültig")
                     if resp.status == 404:
                         raise Node64NotFound("Endpunkt nicht gefunden")
+                    if resp.status == 429:
+                        delay = self.limiter.defer(retry_after_seconds(resp.headers.get("Retry-After")))
+                        raise Node64RateLimitError(delay)
                     if resp.status >= 300:
                         # Keine Antworttexte oder URLs mit möglichen Geheimnissen weitergeben.
                         raise Node64ApiError(resp.status, "Unerwarteter HTTP-Status")
+                    self.limiter.success()
                     if text:
                         raw = await resp.text()
                         if raw.lstrip().startswith("<"):

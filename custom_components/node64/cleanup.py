@@ -192,6 +192,9 @@ class StaleEntryCleaner:
     def _current_ids(self, fam: Family) -> set[str] | None:
         """ids der Objekte im aktuellen Abruf; None = Daten nicht frisch oder leer."""
         c = self.coordinator
+        if (fam.dataset in (GUESTS, IFACES, TILES, STORAGE)
+                and DETAIL_ERROR in (c.data or {}).get("_unsupported", [])):
+            return None  # OpenAPI omission is not proof of removal
         if fam.current is not None:
             return fam.current(c.data, c.errors)
         data = (c.data or {}).get(fam.dataset)
@@ -246,7 +249,10 @@ def host_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, dev
     host_ids = {i.removeprefix(host_prefix) for d, i in device.identifiers if d == DOMAIN and i.startswith(host_prefix)}
     if not host_ids:
         return False
-    current = {ident(h) for h in as_list((coordinator.data or {}).get("monitor_hosts"), "hosts")}
+    data = coordinator.data or {}
+    if data.get("monitor_hosts") is None or "monitor_hosts" in coordinator.errors:
+        return False
+    current = {ident(h) for h in as_list(data["monitor_hosts"], "hosts")}
     return not (host_ids & current)
 
 
@@ -259,7 +265,9 @@ def guest_device_is_stale(coordinator: Node64Coordinator, entry: ConfigEntry, de
     data = coordinator.data or {}
     if data.get("monitor_hosts") is None or "monitor_hosts" in coordinator.errors:
         return False
-    if any(k.startswith(f"{DETAIL_ERROR}:") for k in coordinator.errors):
+    if DETAIL_ERROR in data.get("_unsupported", []) or any(
+        k.startswith(f"{DETAIL_ERROR}:") for k in coordinator.errors
+    ):
         return False  # Details eines Hosts fehlen gerade – lieber nichts erlauben
     current = {guest_id(hid, g["key"]) for hid, items in (data.get(GUESTS) or {}).items() for g in items}
     return not (ids & current)
