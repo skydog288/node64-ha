@@ -53,7 +53,7 @@ unter *Einstellungen → Geräte & Dienste → Node64*, nicht an den Dateien.
 Nur wer die Integration unter *Geräte & Dienste* **löscht**, verliert Geräte, Bereiche und Einstellungen
 und muss sie neu vergeben.
 
-**Healthcheck-Sicherheitsmigration:** Beim ersten Start mit der neuen Integration werden vorhandene
+**Healthcheck-Sicherheitsmigration:** Beim ersten Start mit Version 1.4.3 oder neuer werden vorhandene
 Healthcheck-Unique-IDs in der Entity Registry automatisch von Klartext auf SHA-256 umgestellt
 (Config-Entry-Migration 1.3 → 1.4). Normalerweise bleiben die Entity-IDs, benutzerdefinierten Namen,
 Bereiche und Automationen erhalten. Bereits vorhandene doppelte Registry-Einträge werden bereinigt;
