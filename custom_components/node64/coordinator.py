@@ -17,11 +17,17 @@ from homeassistant.util import dt as dt_util
 
 from .api import (
     Node64Api,
+    Node64ApiError,
     Node64AuthError,
+    Node64ConnectionError,
     Node64NotFound,
+    Node64RateLimitError,
     Node64ResponseError,
 )
+from .capabilities import CapabilityManager
 from .const import (
+    CAPABILITY_LEGACY,
+    CONF_CAPABILITY_MODE,
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_GUESTS,
     CONF_MONITOR_STORAGE,
@@ -44,6 +50,7 @@ from .const import (
 from .guests import DATASET as GUESTS, guest_services, hosts_to_poll
 from .helpers import as_list, find_module, first, ident, parse_prometheus
 from .interfaces import DATASET as IFACES, IFACE_HOST_KINDS, iface_services
+from .rate_limit import MAX_LOCAL_BACKOFF
 from .storage import DATASET as STORAGE, storage_services
 from .tiles import DATASET as TILES, DISK, disk_from_detail, tile_services
 from .validation import validate_response
@@ -68,6 +75,12 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=DOMAIN,
             update_interval=timedelta(seconds=interval),
         )
+        self._base_interval = interval
+        self._backoff_level = 0
+        self._poll_retry_after = 0.0
+        self._transient = False
+        self.capabilities = CapabilityManager(entry.options.get(CONF_CAPABILITY_MODE, CAPABILITY_LEGACY))
+        self._unsupported: set[str] = set()
         self.entry = entry
         self.api = api
         self.raw: dict[str, Any] = {}
@@ -90,7 +103,9 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         ``name`` ist ein Endpunkt oder "monitor_host_detail:<uid>" für die Details eines Hosts.
         """
-        if name in self._missing or self._failures.get(name, 0) >= FAILURES_BEFORE_STALE:
+        if (name in self._missing or name in self._unsupported
+                or (name.startswith(f"{DETAIL_ERROR}:") and DETAIL_ERROR in self._unsupported)
+                or self._failures.get(name, 0) >= FAILURES_BEFORE_STALE):
             return False
         return name.startswith(f"{DETAIL_ERROR}:") or (self.data or {}).get(name) is not None
 
@@ -112,19 +127,64 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise Node64ResponseError("Keine gültigen Prometheus-Messwerte")
             return response
 
+    def _record_transient(self, err: BaseException) -> None:
+        if isinstance(err, Node64RateLimitError):
+            self._poll_retry_after = max(self._poll_retry_after, err.retry_after)
+            self._transient = True
+        elif isinstance(err, Node64ConnectionError) or isinstance(err, Node64ApiError) and err.status >= 500:
+            self._transient = True
+
     async def _async_update_data(self) -> dict[str, Any]:
+        self._poll_retry_after = 0.0
+        self._transient = False
+        try:
+            return await self._poll()
+        finally:
+            # Back off on transient failures, then gradually recover after clean polls.
+            if self._transient:
+                self._backoff_level = min(6, self._backoff_level + 1)
+            else:
+                self._backoff_level = max(0, self._backoff_level - 1)
+            delay = max(
+                self._base_interval,
+                min(MAX_LOCAL_BACKOFF, self._base_interval * 2 ** self._backoff_level),
+                self._poll_retry_after,
+            )
+            interval = timedelta(seconds=delay)
+            if self.update_interval != interval:
+                self.update_interval = interval
+
+    async def _poll(self) -> dict[str, Any]:
         self._cycle += 1
         if self._cycle % REPROBE_EVERY == 0:
             self._missing.clear()
 
+        # Status is always mandatory, even in strict mode. Avoid sending a burst
+        # of optional requests when the node is unavailable or rate-limited.
+        try:
+            status = await self._fetch("status", ENDPOINTS["status"])
+            version = first(first(status, "node"), "version")
+            if await self.capabilities.refresh(self.api, str(version) if version is not None else self.node_version()):
+                self._missing.clear()
+                self._slow_due.clear()
+        except Node64AuthError as err:
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
+        except Exception as err:
+            self._record_transient(err)
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from err
+
+        candidates = {**ENDPOINTS, "metrics": METRICS_PATH, DETAIL_ERROR: MONITOR_HOST_PATH,
+                      **{n: p for n, (p, _) in SLOW_ENDPOINTS.items()}}
+        self._unsupported = {n for n, p in candidates.items() if not self.capabilities.supports(p)}
         jobs: list[tuple[str, str, bool]] = [
-            (n, p, False) for n, p in ENDPOINTS.items() if n not in self._missing
+            (n, p, False) for n, p in ENDPOINTS.items()
+            if n != "status" and n not in self._missing and n not in self._unsupported
         ]
-        if "metrics" not in self._missing:
+        if "metrics" not in self._missing and "metrics" not in self._unsupported:
             jobs.append(("metrics", METRICS_PATH, True))
         now = dt_util.utcnow().timestamp()
         for name, (path, _interval) in SLOW_ENDPOINTS.items():
-            if name not in self._missing and now >= self._slow_due.get(name, 0):
+            if name not in self._missing and name not in self._unsupported and now >= self._slow_due.get(name, 0):
                 jobs.append((name, path, False))
 
         results = await asyncio.gather(
@@ -134,7 +194,9 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         old = self.data or {}
         data: dict[str, Any] = {n: None for n in ENDPOINTS}
         # Langsame Endpunkte: letzten Stand übernehmen, bis sie wieder dran sind
-        data.update({n: old.get(n) for n in SLOW_ENDPOINTS if n not in self._missing})
+        data.update({n: old.get(n) for n in SLOW_ENDPOINTS if n not in self._missing and n not in self._unsupported})
+        data["status"] = self.raw["status"] = status
+        self._count_success("status")
         data["metrics"] = []
         data["metrics_idx"] = {}
         errors: dict[str, str] = {}
@@ -142,13 +204,12 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         for (name, _path, _text), res in zip(jobs, results, strict=True):
             if isinstance(res, Node64AuthError):
                 raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from res
-            if name == "status" and isinstance(res, BaseException):
-                raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from res
             if isinstance(res, Node64NotFound):
                 self._missing.add(name)
                 self._failures.pop(name, None)
                 continue
             if isinstance(res, BaseException):
+                self._record_transient(res)
                 errors[name] = f"{type(res).__name__}: {res}"
                 data[name] = old.get(name)  # letzten Stand behalten
                 if name == "metrics":
@@ -169,10 +230,11 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         data.update(await self._update_host_details(data, old, errors))
 
-        for name in self._missing:
+        for name in self._missing | self._unsupported:
             self.raw.pop(name, None)
         self.errors = errors
         data["_missing"] = sorted(self._missing)
+        data["_unsupported"] = sorted(self._unsupported)
         data["_fetched"] = now  # Zeitpunkt des Abrufs (VPN-Karte: Datenrate aus der Differenz)
         return data
 
@@ -189,7 +251,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         containers = opts.get(CONF_MONITOR_CONTAINERS, DEFAULT_MONITOR_CONTAINERS)
         storage = opts.get(CONF_MONITOR_STORAGE, DEFAULT_MONITOR_STORAGE)
         want_guests = guests or containers
-        if data.get("monitor_hosts") is None:
+        if data.get("monitor_hosts") is None or DETAIL_ERROR in self._unsupported:
             return {GUESTS: None if not want_guests else {}, IFACES: {}, TILES: {}, DISK: {}, STORAGE: {}}
         old_sets = {name: old.get(name) or {} for name in (GUESTS, IFACES, TILES, DISK, STORAGE)}
         kinds = {ident(h): h.get("kind") for h in as_list(data["monitor_hosts"], "hosts")}
@@ -208,6 +270,7 @@ class Node64Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._failures.pop(f"{DETAIL_ERROR}:{hid}", None)
                 continue
             if isinstance(res, BaseException):
+                self._record_transient(res)
                 source = f"{DETAIL_ERROR}:{hid}"
                 errors[source] = f"{type(res).__name__}: {res}"
                 had_data = any(hid in old_set for old_set in old_sets.values())

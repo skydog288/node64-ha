@@ -77,14 +77,16 @@
           "monitor_guests": "Monitor64: VMs und LXC-Container als Geräte",
           "monitor_containers": "Monitor64: Docker-Container als Geräte",
           "monitor_storage": "Monitor64: Speicher, Laufwerke, Backup-Jobs und Systemwerte je Host",
-          "inherit_area": "Neue Geräte übernehmen Bereich und Labels"
+          "inherit_area": "Neue Geräte übernehmen Bereich und Labels",
+          "capability_mode": "OpenAPI Capability Manager"
         },
         "data_description": {
           "allow_write": "Erlaubt POST, PUT und DELETE über die Aktion node64.api_call. Schalter, Buttons und DNS64-Pause funktionieren auch ohne.",
           "monitor_guests": "Jede VM und jeder LXC-Container eines von Monitor64 überwachten Proxmox-Hosts wird ein eigenes Gerät unter dem Host.",
           "monitor_containers": "Jeder Docker-Container eines von Monitor64 überwachten Docker-Hosts wird ein eigenes Gerät. Kann viele Geräte ergeben.",
           "monitor_storage": "Datastores, Proxmox-Storages, ZFS-Pools, Volumes und Dateisysteme (belegt, frei, gesamt), Laufwerke (Temperatur, Verschleiß), die Jobs eines Proxmox Backup Servers, RAM gesamt, Systemtemperaturen und verfügbare Updates je von Monitor64 überwachtem Host, jeweils mit Problem-Sensor (außer RAM).",
-          "inherit_area": "Neue Monitor64-Hosts, VMs, LXC- und Docker-Container bekommen Bereich und Labels des Geräts darüber (Gast vom Host, Host von der Node), soweit sie noch keine haben. Nur beim Anlegen; spätere Änderungen werden nie überschrieben."
+          "inherit_area": "Neue Monitor64-Hosts, VMs, LXC- und Docker-Container bekommen Bereich und Labels des Geräts darüber (Gast vom Host, Host von der Node), soweit sie noch keine haben. Nur beim Anlegen; spätere Änderungen werden nie überschrieben.",
+          "capability_mode": "Automatisch: OpenAPI verwenden, bei fehlender Spezifikation auf Legacy zurückfallen. Strikt: nur dokumentierte Abfragen (Status immer). Deaktiviert: keine OpenAPI-Abfrage."
         }
       }
     }
@@ -808,6 +810,15 @@
           "name": "Node",
           "description": "Nur nötig, wenn mehrere Nodes eingerichtet sind."
         }
+      }
+    }
+  },
+  "selector": {
+    "capability_mode": {
+      "options": {
+        "legacy": "Deaktiviert (Legacy)",
+        "auto": "Automatisch (mit Legacy-Fallback)",
+        "strict": "Strikt (nur OpenAPI)"
       }
     }
   }

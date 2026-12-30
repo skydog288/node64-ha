@@ -37,6 +37,7 @@ async def test_user_flow_success(hass: HomeAssistant, fake_api: FakeNode64Api) -
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Node64 192.0.2.15"
     assert result["data"]["host"] == "192.0.2.15"  # Leerzeichen entfernt
+    assert result["result"].options["capability_mode"] == "auto"
     assert result["result"].unique_id == "NodeIdForTests000000000000000000"  # Kennung der Node
     assert ("GET", "/api/status", None) in fake_api.calls
 

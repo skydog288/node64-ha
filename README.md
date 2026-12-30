@@ -26,6 +26,9 @@ und `/api/metrics`. Keine Cloud.
   API-Aufrufe (`node64.api_call`).
 * **Sicherer Datenabruf:** geprüfte API-Antworten, keine falsche Entwarnung bei API-Ausfällen,
   gehashte Healthcheck-IDs und geschwärzte Healthcheck-Tokens in Attributen und Diagnose-Downloads.
+* **OpenAPI Capability Manager (optional):** ermittelt dokumentierte GET-Endpunkte lokal, mit
+  Cache und Legacy-Fallback.
+* **Adaptives Polling:** gemeinsames Request-Limit, HTTP 429 mit Retry-After und exponentieller Backoff.
 * **Automatische Erkennung:** Netzsuche auf Port `8080` und Zeroconf (`_node64._tcp.local.`).
 * **VPN-Karte** (`custom:node64-vpn-card`), **Host-Karte** (`custom:node64-host-card`) und **WARgames-Karte**
   (`custom:node64-wargames`) für das Dashboard – ohne Ressourcen-Einrichtung, ohne Downloads aus dem Internet.
@@ -88,7 +91,10 @@ Port oder neuer API-Key: *Einstellungen → Geräte & Dienste → Node64 → ⋮
 Antwortet unter der neuen Adresse eine andere Node, wird das abgelehnt.
 
 Unter *Konfigurieren*:
-- **Abfrageintervall** (Standard 60 s). Die Node begrenzt Anfragen je IP – nicht unter 15 s gehen.
+- **Abfrageintervall** (Standard 60 s, 15–900 s). Bei Überlast wird das effektive Intervall
+  automatisch verlängert und anschließend schrittweise wieder verkürzt.
+- **OpenAPI Capability Manager** (siehe unten). Bestandsinstallationen bleiben standardmäßig
+  deaktiviert, neue Installationen starten im automatischen Modus.
 - **Schreibende API-Aufrufe erlauben** (Standard aus) – siehe `node64.api_call`.
 - **Monitor64: VMs und LXC-Container als Geräte** (Standard an) – siehe unten.
 - **Monitor64: Docker-Container als Geräte** (Standard aus) – ein Docker-Host kann viele Geräte ergeben.
@@ -98,6 +104,44 @@ Unter *Konfigurieren*:
   beim Anlegen und nur, wo am neuen Gerät noch nichts eingetragen ist; Änderungen von Hand bleiben.
   Labels am Gerät reichen für Automationen: Eine Aktion mit einem Label als Ziel erreicht auch die
   Entitäten der Geräte mit diesem Label.
+
+## OpenAPI Capability Manager und adaptives Polling
+
+Der Capability Manager fragt ausschließlich die konfigurierte Node unter `/api/openapi.json` ab
+([offizielle Node64-API](https://github.com/ipv64net/node64#lokale-api)). Er wertet nur die
+dokumentierten GET-Pfade aus, einschließlich parametrisierter Monitor64-Hostdetails. Es werden
+keine unbekannten Routen automatisch ausgeführt, keine externen Referenzen aufgelöst und keine
+Server-URLs aus der Spezifikation benutzt.
+
+| Modus | Verhalten |
+|---|---|
+| Deaktiviert (Legacy) | Feste Liste bekannter Endpunkte, keine OpenAPI-Anfrage; Standard für bestehende Installationen. |
+| Automatisch (mit Legacy-Fallback) | Nur dokumentierte Polling-Endpunkte; falls keine gültige Spezifikation verfügbar ist, Legacy-Verhalten. Standard bei Neuinstallationen. |
+| Strikt (nur OpenAPI) | Nur dokumentierte Polling-Endpunkte; ohne gültige Spezifikation keine optionalen Abfragen. |
+
+`/api/status` wird in jedem Modus zuerst abgefragt und bleibt Pflicht. Bei einer gültigen
+Spezifikation fehlende Endpunkte werden von HTTP-404-Fehlern unterschieden; ihre Entitäten
+werden nicht allein deshalb gelöscht. Die Spezifikation wird pro Integrationseintrag im
+Arbeitsspeicher (keine zusätzliche Datei) für sechs Stunden zwischengespeichert, bei erkanntem
+Firmwarewechsel neu geladen, und bei einem Fehler nach fünf Minuten erneut versucht.
+Bei einem Fehler bleibt die letzte gültige Spezifikation derselben Firmware nutzbar.
+Ein HA-Neustart oder Wechsel der Optionen leert den Cache. Umschalten ist über
+*Einstellungen → Geräte & Dienste → Node64 → Konfigurieren* jederzeit möglich, ohne
+Neuinstallation oder Änderung der Entity-IDs. OpenAPI entscheidet nur über Polling,
+nicht über Schreibrechte oder manuelle API-Aufrufe.
+
+**Unabhängig vom OpenAPI-Modus:** Der HTTP-Client begrenzt alle Requests derselben
+Integration (auch Aktionen) auf vier gleichzeitig laufende Requests und mindestens 100 ms
+zwischen Requeststarts. Nach HTTP 429 werden weitere Requests während einer gemeinsamen
+Wartezeit lokal abgewiesen, ohne sie zur Node zu senden oder Schreibaktionen automatisch zu
+wiederholen. `Retry-After` (Sekunden oder HTTP-Datum) wird berücksichtigt; ohne gültigen
+Header beginnt die Wartezeit bei 30 Sekunden. Wiederholte Drosselung erhöht sie exponentiell.
+Extreme Header-Werte werden auf sieben Tage begrenzt. Bei 429, Verbindungsfehlern oder
+HTTP 5xx verlängert der Coordinator das Polling-Intervall bis 900 Sekunden (ein längerer
+Retry-After kann darüber liegen). Nach erfolgreichen Polls sinkt es schrittweise bis zum
+eingestellten Intervall. HTTP 404 und nicht dokumentierte Endpunkte lösen keinen Backoff aus.
+Der Diagnose-Download zeigt Capability-Modus, Cache-Zustand, nicht unterstützte Quellen
+und das effektive Polling-Intervall; keine vollständige Spezifikation und keine API-Keys.
 
 ## Was du bekommst
 

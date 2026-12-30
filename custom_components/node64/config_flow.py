@@ -11,14 +11,24 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 import voluptuous as vol
 
 from .api import Node64Api, Node64AuthError, Node64ConnectionError, Node64Error
 from .const import (
+    CAPABILITY_AUTO,
+    CAPABILITY_LEGACY,
+    CAPABILITY_STRICT,
     CONF_ALLOW_WRITE,
     CONF_API_KEY,
+    CONF_CAPABILITY_MODE,
     CONF_INHERIT_AREA,
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_GUESTS,
@@ -177,7 +187,9 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # An die Node binden, nicht an die Adresse – fällt auf Host:Port zurück, wenn die Node keine id liefert
         await self.async_set_unique_id(node_id or f"{data[CONF_HOST]}:{data[CONF_PORT]}", raise_on_progress=False)
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(title=f"Node64 {data[CONF_HOST]}", data=data)
+        return self.async_create_entry(
+            title=f"Node64 {data[CONF_HOST]}", data=data, options={CONF_CAPABILITY_MODE: CAPABILITY_AUTO}
+        )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
         """Host, Port, HTTPS und optional den API-Key ändern – nur für dieselbe Node."""
@@ -241,6 +253,12 @@ class Node64OptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Required(
                     CONF_SCAN_INTERVAL, default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
                 ): vol.All(int, vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)),
+                vol.Required(
+                    CONF_CAPABILITY_MODE, default=opts.get(CONF_CAPABILITY_MODE, CAPABILITY_LEGACY)
+                ): SelectSelector(SelectSelectorConfig(
+                    options=[CAPABILITY_LEGACY, CAPABILITY_AUTO, CAPABILITY_STRICT],
+                    translation_key=CONF_CAPABILITY_MODE,
+                )),
                 vol.Required(CONF_ALLOW_WRITE, default=opts.get(CONF_ALLOW_WRITE, False)): bool,
                 vol.Required(
                     CONF_MONITOR_GUESTS, default=opts.get(CONF_MONITOR_GUESTS, DEFAULT_MONITOR_GUESTS)

@@ -77,14 +77,16 @@
           "monitor_guests": "Monitor64: VMs and LXC containers as devices",
           "monitor_containers": "Monitor64: Docker containers as devices",
           "monitor_storage": "Monitor64: storage, drives, backup jobs and system values per host",
-          "inherit_area": "New devices inherit area and labels"
+          "inherit_area": "New devices inherit area and labels",
+          "capability_mode": "OpenAPI capability manager"
         },
         "data_description": {
           "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it.",
           "monitor_guests": "Each VM and LXC container of a Proxmox host monitored by Monitor64 becomes its own device below the host.",
           "monitor_containers": "Each Docker container of a Docker host monitored by Monitor64 becomes its own device. Can mean many devices.",
           "monitor_storage": "Datastores, Proxmox storages, ZFS pools, volumes and file systems (used, free, total), drives (temperature, wear), Proxmox Backup Server jobs, total RAM, system temperatures and available updates of each host monitored by Monitor64, each with a problem sensor (except RAM).",
-          "inherit_area": "New Monitor64 hosts, VMs, LXC and Docker containers get the area and labels of the device above them (guest from its host, host from the node), as far as they have none yet. Only when they are created; later changes are never overwritten."
+          "inherit_area": "New Monitor64 hosts, VMs, LXC and Docker containers get the area and labels of the device above them (guest from its host, host from the node), as far as they have none yet. Only when they are created; later changes are never overwritten.",
+          "capability_mode": "Automatic: use OpenAPI, fall back to legacy if unavailable. Strict: only documented polling routes (status always). Disabled: never request OpenAPI."
         }
       }
     }
@@ -808,6 +810,15 @@
           "name": "Node",
           "description": "Only needed if several nodes are set up."
         }
+      }
+    }
+  },
+  "selector": {
+    "capability_mode": {
+      "options": {
+        "legacy": "Disabled (legacy)",
+        "auto": "Automatic (legacy fallback)",
+        "strict": "Strict (OpenAPI only)"
       }
     }
   }
