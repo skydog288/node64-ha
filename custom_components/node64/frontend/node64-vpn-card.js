@@ -15,7 +15,9 @@ const TXT = {
     site: 'Standort', cloud: 'CloudRouter64', cloudSub: 'Cloud-Verbindung', last: 'zuletzt', toDev: 'zum Gerät',
     fromDev: 'vom Gerät', hint: 'Ein Klick auf eine Karte öffnet die Einzelheiten. Punkte auf den Linien zeigen den Datenverkehr.',
     empty: 'Auf der Node ist noch kein VPN-Server eingerichtet. Anlegen in Node64 unter VPN64.',
-    unsupported: 'VPN64 ist auf der Node ausgeschaltet oder die Node ist älter als 1.7.25.',
+    unsupported: 'VPN64 ist ausgeschaltet, nicht verfügbar oder nicht in OpenAPI dokumentiert.',
+    stale: 'Veraltete Daten – letzter bekannter Stand, keine Live-Verbindung.', unavailable: 'Aktuell keine verlässlichen VPN-Daten.',
+    updated: 'Letzter erfolgreicher VPN-Abruf', denied: 'VPN-Karte ist auf Administratoren beschränkt.',
     error: 'Die Node64-Integration antwortet nicht. Ist sie geladen?', multi: 'Mehrere Nodes: bitte im Editor eine Node wählen.',
     f_title: 'Überschrift', f_entry: 'Node (nur bei mehreren Nodes)', f_animate: 'Datenverkehr als fließende Punkte',
     f_internet: 'Internet immer zeigen',
@@ -29,7 +31,9 @@ const TXT = {
     site: 'Site', cloud: 'CloudRouter64', cloudSub: 'Cloud connection', last: 'last', toDev: 'to device',
     fromDev: 'from device', hint: 'Click a card for details. Dots on the lines show the traffic.',
     empty: 'No VPN server is set up on the node yet. Create one in Node64 under VPN64.',
-    unsupported: 'VPN64 is switched off on the node or the node is older than 1.7.25.',
+    unsupported: 'VPN64 is disabled, unavailable or not documented in OpenAPI.',
+    stale: 'Stale data – last known state, not a live connection.', unavailable: 'No reliable VPN data currently available.',
+    updated: 'Last successful VPN poll', denied: 'VPN card is restricted to administrators.',
     error: 'The Node64 integration does not answer. Is it loaded?', multi: 'Several nodes: please pick one in the editor.',
     f_title: 'Title', f_entry: 'Node (only with several nodes)', f_animate: 'Traffic as flowing dots',
     f_internet: 'Always show internet',
@@ -97,6 +101,10 @@ class Node64VpnCard extends HTMLElement {
     this._config = { animate: true, show_internet: true, ...config };
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this._sig = null;
+    this._generation = (this._generation || 0) + 1;
+    this._busy = false;
+    this._err = null;
+    this._receivedAt = null;
     this._topo = undefined;
     this._rates = {};
     this._prev = null;
@@ -117,13 +125,14 @@ class Node64VpnCard extends HTMLElement {
   getGridOptions() { return { columns: 'full', min_columns: 6, rows: 'auto' }; }
 
   connectedCallback() {
-    this._timer = setInterval(() => this._fetch(), POLL);
+    this._timer = setInterval(() => { this._render(); this._fetch(); }, POLL);
     if (this._hass && this._topo !== undefined) this._fetch();
     this._rmq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    clearTimeout(this._soon);
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
   }
 
@@ -144,23 +153,41 @@ class Node64VpnCard extends HTMLElement {
     this._soon = setTimeout(() => this._fetch(), 800);
   }
 
+  _stale() {
+    const topo = this._topo;
+    if (!topo || !topo.supported) return false;
+    return !!this._err || topo.freshness === 'stale' || topo.freshness === 'unavailable'
+      || (Number.isFinite(topo.age_seconds) && this._receivedAt != null
+        && topo.age_seconds + (performance.now() - this._receivedAt) / 1000 > topo.max_age_seconds);
+  }
+
   async _fetch() {
-    if (!this._hass || this._busy) return;
+    if (!this._config || !this._hass || this._busy) return;
     this._busy = true;
+    const generation = this._generation;
     const msg = { type: 'node64/vpn' };
     if (this._config.config_entry_id) msg.config_entry_id = this._config.config_entry_id;
     try {
       const topo = await this._hass.callWS(msg);
+      if (generation !== this._generation) return;
       const first = !this._topo;
-      this._rate(topo);
+      const wasStale = this._stale();
       this._topo = topo;
+      this._receivedAt = performance.now();
       this._err = null;
-      if (first) this._initialRates();
+      if (this._stale() || !topo.supported) { this._rates = {}; this._prev = null; }
+      else {
+        if (wasStale) { this._rates = {}; this._prev = null; }
+        this._rate(topo);
+        if (first) this._initialRates();
+      }
     } catch (e) {
-      this._err = /multiple/.test(String((e && e.message) || '')) ? 'multi' : 'error';
-      if (this._topo === undefined) this._topo = null;
+      if (generation !== this._generation) return;
+      this._err = e && e.code === 'unauthorized' ? 'denied' : /multiple/.test(String((e && e.message) || '')) ? 'multi' : 'error';
+      this._rates = {}; this._prev = null;
+      if (this._topo === undefined || this._err === 'denied') this._topo = null;
     } finally {
-      this._busy = false;
+      if (generation === this._generation) this._busy = false;
     }
     this._render();
   }
@@ -173,6 +200,7 @@ class Node64VpnCard extends HTMLElement {
     (topo.clients || []).forEach(c => add(`cli:${c.uid}`, c));
     const prev = this._prev;
     if (prev && topo.updated && prev.updated && topo.updated > prev.updated) {
+      this._rates = {};
       const dt = topo.updated - prev.updated;
       for (const [k, v] of Object.entries(now)) {
         const p = prev.bytes[k];
@@ -191,7 +219,8 @@ class Node64VpnCard extends HTMLElement {
   /** Beim ersten Laden: Rate aus dem Verlauf der Sensoren Empfangen/Gesendet (letzte 20 Minuten). */
   async _initialRates() {
     const t = this._topo;
-    if (!t || !t.servers) return;
+    if (!t || !t.servers || this._stale()) return;
+    const generation = this._generation;
     const items = [];
     t.servers.forEach(s => s.devices.forEach(d => d.connected && items.push([`dev:${d.uid}`, d.entities])));
     t.clients.forEach(c => c.connected && items.push([`cli:${c.uid}`, c.entities]));
@@ -204,13 +233,14 @@ class Node64VpnCard extends HTMLElement {
         entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
       });
     } catch (e) { return; }
+    if (generation !== this._generation || this._topo !== t || this._stale()) return;
     const rateOf = ent => {
       const st = this._hass.states[ent];
       const mult = UNIT[st && st.attributes.unit_of_measurement] || 1;
       const pts = ((res && res[ent]) || []).map(r => [(r.lu || r.lc || 0), parseFloat(r.s)]).filter(p => Number.isFinite(p[1]));
       if (pts.length < 2) return 0;
       const [t1, v1] = pts[pts.length - 2], [t2, v2] = pts[pts.length - 1];
-      return t2 > t1 && v2 >= v1 ? ((v2 - v1) * mult) / (t2 - t1) : 0;
+      return t2 > t1 && v2 >= v1 && Date.now() / 1000 - t2 <= (t.max_age_seconds || 150) ? ((v2 - v1) * mult) / (t2 - t1) : 0;
     };
     let any = false;
     for (const [k, e] of items) {
@@ -239,20 +269,24 @@ class Node64VpnCard extends HTMLElement {
     if (!this._config || !this._hass || !this.shadowRoot) return;
     const t = TXT[lang(this._hass)], loc = (this._hass.locale && this._hass.locale.language) || this._hass.language || 'de';
     const topo = this._topo, c = this._config;
-    const sig = JSON.stringify([c, topo, this._rates, this._err, reduced()]);
+    const stale = this._stale();
+    if (stale) { this._rates = {}; this._prev = null; }
+    const sig = JSON.stringify([c, topo, this._rates, this._err, stale, reduced()]);
     if (sig === this._sig) return;
     this._sig = sig;
 
     const head = `<div class="hd"><span class="ttl"><ha-icon icon="mdi:sitemap-outline"></ha-icon>${esc(c.title || t.title)}</span>
-      <span class="legend"><i style="background:${GREEN}"></i>${t.connected}<i style="background:${READY}"></i>${t.ready}<i style="background:${GREY}"></i>${t.off}</span></div>`;
+      <span class="legend">${stale ? t.stale : `<i style="background:${GREEN}"></i>${t.connected}<i style="background:${READY}"></i>${t.ready}<i style="background:${GREY}"></i>${t.off}`}</span></div>`;
     let body;
     if (topo === undefined) body = `<div class="msg">…</div>`;
-    else if (!topo) body = `<div class="msg">${this._err === 'multi' ? t.multi : t.error}</div>`;
-    else if (!topo.supported) body = `<div class="msg">${t.unsupported}</div>`;
+    else if (!topo) body = `<div class="msg">${this._err === 'denied' ? t.denied : this._err === 'multi' ? t.multi : t.error}</div>`;
+    else if (!topo.supported) body = `<div class="msg">${topo.freshness === 'unavailable' || this._err ? t.unavailable : t.unsupported}</div>`;
     else if (!topo.servers.length && !topo.clients.length) body = `<div class="msg">${t.empty}</div>`;
     else body = this._map(topo, t, loc);
 
-    const anim = c.animate !== false && !reduced();
+    const stamp = topo && Number.isFinite(topo.updated) ? new Date(topo.updated * 1000).toLocaleString(loc) : "";
+    const warning = stale ? `<div class="warning" role="status"><ha-icon icon="mdi:alert-outline"></ha-icon> ${t.stale}${stamp ? ` · ${t.updated}: ${esc(stamp)}` : ""}</div>` : "";
+    const anim = !stale && c.animate !== false && !reduced();
     this.shadowRoot.innerHTML = `<style>
       :host{display:block}
       ha-card{display:block;overflow:hidden;container:n64vpn/inline-size;background:var(--ha-card-background,var(--card-background-color,#1c1f26));border-radius:var(--ha-card-border-radius,14px)}
@@ -295,6 +329,9 @@ class Node64VpnCard extends HTMLElement {
       .srv.down{border-color:var(--divider-color,rgba(127,127,127,.28));box-shadow:none}
       .sub{font-size:13px;color:var(--secondary-text-color);margin-top:4px;line-height:1.35}
       .rc{margin-top:14px}
+      .warning{padding:12px 18px;color:var(--warning-color,#cb8500);font-weight:600;border-bottom:1px solid var(--divider-color)}
+      .stale-map{filter:grayscale(1);opacity:.72}
+      .stale-map .dot.on{animation:none;box-shadow:none}
       .msg{padding:22px 18px;font-size:14px;color:var(--secondary-text-color)}
       .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 18px 12px;border-top:1px solid var(--divider-color,rgba(127,127,127,.2));font-size:12.5px;color:var(--secondary-text-color)}
       .foot .k{display:flex;gap:12px}
@@ -305,7 +342,7 @@ class Node64VpnCard extends HTMLElement {
       @container n64vpn (max-width:760px){.map{grid-template-columns:minmax(0,1fr);row-gap:44px}}
       @media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
     </style>
-    <ha-card>${head}${body}${topo && topo.supported ? `<div class="foot"><span>${t.hint}</span>${anim ? `<span class="k"><span><i style="background:${GREEN}"></i>${t.toDev}</span><span><i style="background:${BLUE}"></i>${t.fromDev}</span></span>` : ''}</div>` : ''}</ha-card>`;
+    <ha-card>${head}${warning}<div class="${stale ? 'stale-map' : ''}">${body}</div>${topo && topo.supported && !stale ? `<div class="foot"><span>${t.hint}</span>${anim ? `<span class="k"><span><i style="background:${GREEN}"></i>${t.toDev}</span><span><i style="background:${BLUE}"></i>${t.fromDev}</span></span>` : ''}</div>` : ''}</ha-card>`;
 
     this.shadowRoot.querySelectorAll('[data-e]').forEach(el => {
       const open = () => this._more(el.dataset.e);
@@ -413,7 +450,8 @@ class Node64VpnCard extends HTMLElement {
     if (!svg || !this._links) return;
     const base = map.getBoundingClientRect();
     const rect = id => { const el = map.querySelector(`[data-id="${CSS.escape(id)}"]`); return el ? el.getBoundingClientRect() : null; };
-    const anim = this._config.animate !== false && !reduced();
+    const stale = this._stale();
+    const anim = !stale && this._config.animate !== false && !reduced();
     let paths = '', dots = '', flows = '';
     this._links.forEach((l, i) => {
       const A = rect(l.a), B = rect(l.b);
@@ -434,9 +472,9 @@ class Node64VpnCard extends HTMLElement {
         d = `M${ax},${y1} L${rx + (leftRail ? r : -r)},${y1} Q${rx},${y1} ${rx},${y1 + s1 * r} L${rx},${y2 - s1 * r} Q${rx},${y2} ${rx + (leftRail ? r : -r)},${y2} L${bx},${y2}`;
         mx = rx; my = (y1 + y2) / 2;
       }
-      const col = l.lit ? GREEN : l.ready ? READY : GREY;
+      const col = stale ? GREY : l.lit ? GREEN : l.ready ? READY : GREY;
       paths += `<path id="p${i}" d="${d}" fill="none" stroke="${col}" stroke-width="${l.lit ? 1.8 : 1.3}" stroke-opacity="${l.lit ? 0.9 : 0.55}"${l.lit ? '' : ' stroke-dasharray="4 5"'} stroke-linecap="round"/>`;
-      if (l.lit) paths += `<path d="${d}" fill="none" stroke="${GREEN}" stroke-width="6" stroke-opacity=".08" stroke-linecap="round"/>`;
+      if (l.lit && !stale) paths += `<path d="${d}" fill="none" stroke="${GREEN}" stroke-width="6" stroke-opacity=".08" stroke-linecap="round"/>`;
       dots += `<circle cx="${mx}" cy="${my}" r="6.5" fill="var(--ha-card-background,var(--card-background-color,#1c1f26))" stroke="${col}" stroke-opacity=".5"/><circle cx="${mx}" cy="${my}" r="3.6" fill="${col}"/>`;
       if (!anim || !l.lit) return;
       // Punkte: grün in Richtung Gerät (a), blau Richtung Server/Ziel (b)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-import ipaddress
 import logging
 from typing import Any
 
@@ -21,18 +20,21 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 import voluptuous as vol
 
-from .api import Node64Api, Node64AuthError, Node64ConnectionError, Node64Error
+from .api import Node64Api, Node64AuthError, Node64ConnectionError, Node64Error, Node64TLSError
 from .const import (
     CAPABILITY_AUTO,
     CAPABILITY_LEGACY,
     CAPABILITY_STRICT,
+    CONF_ADMIN_ONLY_CARDS,
     CONF_ALLOW_WRITE,
     CONF_API_KEY,
     CONF_CAPABILITY_MODE,
+    CONF_DIAGNOSTIC_DETAILS,
     CONF_INHERIT_AREA,
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_GUESTS,
     CONF_MONITOR_STORAGE,
+    CONF_READ_ONLY,
     CONF_SCAN_INTERVAL,
     CONF_SSL,
     CONF_VERIFY_SSL,
@@ -48,6 +50,7 @@ from .const import (
 )
 from .discovery import FoundNode, async_scan
 from .helpers import first
+from .security import valid_host
 from .validation import validate_response
 
 _LOGGER = logging.getLogger(__name__)
@@ -58,29 +61,25 @@ API_KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWOR
 
 async def validate_connection(hass: HomeAssistant, data: Mapping[str, Any]) -> tuple[str | None, str | None]:
     """Verbindung prüfen. Gibt (Fehlerschlüssel, Node-Kennung) zurück; Fehler None = Erfolg."""
+    if not valid_host(data[CONF_HOST]) or not 1 <= data[CONF_PORT] <= 65535:
+        return "invalid_host", None
     session = async_get_clientsession(hass, verify_ssl=data.get(CONF_VERIFY_SSL, False))
-    api = Node64Api(session, data[CONF_HOST], data[CONF_PORT], data[CONF_API_KEY], data.get(CONF_SSL, False))
     try:
+        api = Node64Api(session, data[CONF_HOST], data[CONF_PORT], data[CONF_API_KEY], data.get(CONF_SSL, False))
         status = validate_response("status", await api.get("/api/status"))
     except Node64AuthError:
         return "invalid_auth", None
+    except Node64TLSError:
+        return "tls_error", None
     except Node64ConnectionError:
         return "cannot_connect", None
     except Node64Error:
         return "unknown", None
-    except Exception:
-        _LOGGER.exception("Unerwarteter Fehler beim Prüfen der Verbindung zu %s", data[CONF_HOST])
+    except Exception as err:
+        _LOGGER.error("Unerwarteter Fehler beim Prüfen der Node64-Verbindung: %s", type(err).__name__)
         return "unknown", None
     node_id = first(first(status, "node"), "id")
     return None, (str(node_id) if node_id else None)
-
-
-def _is_ip(host: Any) -> bool:
-    try:
-        ipaddress.ip_address(str(host))
-    except ValueError:
-        return False
-    return True
 
 
 def _connection_schema(defaults: Mapping[str, Any], *, api_key_required: bool) -> vol.Schema:
@@ -90,10 +89,12 @@ def _connection_schema(defaults: Mapping[str, Any], *, api_key_required: bool) -
     return vol.Schema(
         {
             vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
-            vol.Required(CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)): int,
+            vol.Required(CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)): vol.All(
+                int, vol.Range(min=1, max=65535)
+            ),
             key: API_KEY_SELECTOR,
             vol.Required(CONF_SSL, default=defaults.get(CONF_SSL, False)): bool,
-            vol.Required(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, False)): bool,
+            vol.Required(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, True)): bool,
         }
     )
 
@@ -138,7 +139,7 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
             return self.async_show_form(step_id="scan", data_schema=vol.Schema({vol.Required("node"): vol.In(options)}))
         node = next(n for n in self._found if f"{n.host}:{n.port}" == user_input["node"])
-        self._target = {CONF_HOST: node.host, CONF_PORT: node.port, CONF_SSL: node.ssl, CONF_VERIFY_SSL: False}
+        self._target = {CONF_HOST: node.host, CONF_PORT: node.port, CONF_SSL: node.ssl, CONF_VERIFY_SSL: True}
         return await self.async_step_credentials()
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo):
@@ -149,17 +150,12 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         host, port = discovery_info.host, discovery_info.port or DEFAULT_PORT
         if node_id := props.get("id"):
             await self.async_set_unique_id(node_id)
-            # Bekannte Node unter neuer Adresse: Adresse still aktualisieren – einen
-            # eingetragenen Hostnamen (z. B. node64.lan) aber nicht durch die IP ersetzen
-            updates: dict[str, Any] = {CONF_PORT: port}
-            known = next((e for e in self._async_current_entries() if e.unique_id == node_id), None)
-            if known is None or _is_ip(known.data.get(CONF_HOST)):
-                updates[CONF_HOST] = host
-            self._abort_if_unique_id_configured(updates=updates)
+            # mDNS is unauthenticated: do not redirect stored credentials to an advertised address.
+            self._abort_if_unique_id_configured()
         else:
             self._async_abort_entries_match({CONF_HOST: host, CONF_PORT: port})
         ssl = str(props.get("https", "1")).lower() in ("1", "true", "yes")
-        self._target = {CONF_HOST: host, CONF_PORT: port, CONF_SSL: ssl, CONF_VERIFY_SSL: False}
+        self._target = {CONF_HOST: host, CONF_PORT: port, CONF_SSL: ssl, CONF_VERIFY_SSL: True}
         self.context["title_placeholders"] = {"name": props.get("name") or host}
         return await self.async_step_credentials()
 
@@ -167,20 +163,23 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """API-Key für eine gefundene Node."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            result = await self._async_try_create({**self._target, CONF_API_KEY: user_input[CONF_API_KEY]})
+            result = await self._async_try_create({**self._target, CONF_API_KEY: user_input[CONF_API_KEY],
+                                                   CONF_VERIFY_SSL: user_input.get(CONF_VERIFY_SSL, True)})
             if isinstance(result, str):
                 errors["base"] = result
             else:
                 return result
         return self.async_show_form(
             step_id="credentials",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): API_KEY_SELECTOR}),
+            data_schema=vol.Schema({vol.Required(CONF_API_KEY): API_KEY_SELECTOR,
+                                    vol.Required(CONF_VERIFY_SSL, default=True): bool}),
             description_placeholders={"host": f"{self._target[CONF_HOST]}:{self._target[CONF_PORT]}"},
             errors=errors,
         )
 
     async def _async_try_create(self, data: dict[str, Any]):
         """Verbindung prüfen und Eintrag anlegen; bei Fehler den Fehlerschlüssel zurückgeben."""
+        data.setdefault(CONF_VERIFY_SSL, True)
         err, node_id = await validate_connection(self.hass, data)
         if err is not None:
             return err
@@ -188,7 +187,8 @@ class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(node_id or f"{data[CONF_HOST]}:{data[CONF_PORT]}", raise_on_progress=False)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=f"Node64 {data[CONF_HOST]}", data=data, options={CONF_CAPABILITY_MODE: CAPABILITY_AUTO}
+            title=f"Node64 {data[CONF_HOST]}", data=data,
+            options={CONF_CAPABILITY_MODE: CAPABILITY_AUTO, CONF_ADMIN_ONLY_CARDS: True}
         )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
@@ -260,6 +260,9 @@ class Node64OptionsFlow(config_entries.OptionsFlowWithReload):
                     translation_key=CONF_CAPABILITY_MODE,
                 )),
                 vol.Required(CONF_ALLOW_WRITE, default=opts.get(CONF_ALLOW_WRITE, False)): bool,
+                vol.Required(CONF_READ_ONLY, default=opts.get(CONF_READ_ONLY, False)): bool,
+                vol.Required(CONF_ADMIN_ONLY_CARDS, default=opts.get(CONF_ADMIN_ONLY_CARDS, False)): bool,
+                vol.Required(CONF_DIAGNOSTIC_DETAILS, default=opts.get(CONF_DIAGNOSTIC_DETAILS, False)): bool,
                 vol.Required(
                     CONF_MONITOR_GUESTS, default=opts.get(CONF_MONITOR_GUESTS, DEFAULT_MONITOR_GUESTS)
                 ): bool,

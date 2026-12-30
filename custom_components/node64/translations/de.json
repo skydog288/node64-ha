@@ -30,9 +30,10 @@
       },
       "credentials": {
         "title": "API-Key",
-        "description": "Node64 unter {host}. Den API-Key legst du in Node64 unter „API“ an.",
+        "description": "Node64 unter {host}. Den API-Key legst du in Node64 unter „API“ an. Bei HTTPS wird das Zertifikat standardmäßig geprüft.",
         "data": {
-          "api_key": "API-Key (node64_…)"
+          "api_key": "API-Key (node64_…)",
+          "verify_ssl": "Zertifikat prüfen (HTTPS)"
         }
       },
       "reconfigure": {
@@ -57,7 +58,9 @@
       "cannot_connect": "Node nicht erreichbar.",
       "invalid_auth": "API-Key wurde abgelehnt.",
       "unknown": "Unbekannter Fehler.",
-      "no_nodes_found": "Keine Node64 im lokalen Netz gefunden. Bitte Adresse eingeben."
+      "no_nodes_found": "Keine Node64 im lokalen Netz gefunden. Bitte Adresse eingeben.",
+      "invalid_host": "Ungültiger Hostname oder Port.",
+      "tls_error": "TLS-/Zertifikatsprüfung fehlgeschlagen. Prüfe Zertifikat, Namen und Vertrauenskette."
     },
     "abort": {
       "already_configured": "Diese Node ist schon eingerichtet.",
@@ -78,15 +81,21 @@
           "monitor_containers": "Monitor64: Docker-Container als Geräte",
           "monitor_storage": "Monitor64: Speicher, Laufwerke, Backup-Jobs und Systemwerte je Host",
           "inherit_area": "Neue Geräte übernehmen Bereich und Labels",
-          "capability_mode": "OpenAPI Capability Manager"
+          "capability_mode": "OpenAPI Capability Manager",
+          "read_only": "Nur-Lesen-Modus (alle Schreibaktionen sperren)",
+          "admin_only_cards": "VPN- und WARgames-Karten nur für Admins",
+          "diagnostic_details": "Erweiterte Diagnose mit geschwärzten Rohdaten"
         },
         "data_description": {
-          "allow_write": "Erlaubt POST, PUT und DELETE über die Aktion node64.api_call. Schalter, Buttons und DNS64-Pause funktionieren auch ohne.",
+          "allow_write": "Erlaubt POST, PUT und DELETE über node64.api_call. Der Nur-Lesen-Modus hat Vorrang.",
           "monitor_guests": "Jede VM und jeder LXC-Container eines von Monitor64 überwachten Proxmox-Hosts wird ein eigenes Gerät unter dem Host.",
           "monitor_containers": "Jeder Docker-Container eines von Monitor64 überwachten Docker-Hosts wird ein eigenes Gerät. Kann viele Geräte ergeben.",
           "monitor_storage": "Datastores, Proxmox-Storages, ZFS-Pools, Volumes und Dateisysteme (belegt, frei, gesamt), Laufwerke (Temperatur, Verschleiß), die Jobs eines Proxmox Backup Servers, RAM gesamt, Systemtemperaturen und verfügbare Updates je von Monitor64 überwachtem Host, jeweils mit Problem-Sensor (außer RAM).",
           "inherit_area": "Neue Monitor64-Hosts, VMs, LXC- und Docker-Container bekommen Bereich und Labels des Geräts darüber (Gast vom Host, Host von der Node), soweit sie noch keine haben. Nur beim Anlegen; spätere Änderungen werden nie überschrieben.",
-          "capability_mode": "Automatisch: OpenAPI verwenden, bei fehlender Spezifikation auf Legacy zurückfallen. Strikt: nur dokumentierte Abfragen (Status immer). Deaktiviert: keine OpenAPI-Abfrage."
+          "capability_mode": "Automatisch: OpenAPI verwenden, bei fehlender Spezifikation auf Legacy zurückfallen. Strikt: nur dokumentierte Abfragen (Status immer). Deaktiviert: keine OpenAPI-Abfrage.",
+          "read_only": "Sperrt Schalter, Ausführungsbuttons, DNS64-Aktionen und beliebige API-Aufrufe außer bekannten Leseendpunkten. Aktualisieren bleibt möglich.",
+          "admin_only_cards": "Beschränkt beide Node64-WebSocket-Befehle auf Administratoren. Bei Neuinstallationen aktiv; für Wandtablets bei Bedarf deaktivieren.",
+          "diagnostic_details": "Standardmäßig nur technische Metadaten. Erweiterte Rohdaten können trotz Schwärzung interne Details enthalten: vor Weitergabe prüfen."
         }
       }
     }
@@ -763,6 +772,12 @@
     },
     "http_error": {
       "message": "Node64 hat die Anfrage abgelehnt (HTTP {status})."
+    },
+    "read_only": {
+      "message": "Nur-Lesen-Modus aktiv: Diese Aktion ist gesperrt."
+    },
+    "tls_error": {
+      "message": "TLS-/Zertifikatsprüfung fehlgeschlagen."
     }
   },
   "services": {

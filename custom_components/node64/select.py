@@ -13,6 +13,7 @@ from .api import Node64Error
 from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .entity import Node64Entity, setup_discovery
 from .helpers import api_error
+from .security import ensure_write_allowed
 from .vpn64 import ACCESS_OPTIONS, DEV, GROUP, build_vpn_selects, change_path, find_device
 
 PARALLEL_UPDATES = 1
@@ -45,6 +46,7 @@ class VpnAccessSelect(Node64Entity, SelectEntity):
         return v if v in ACCESS_OPTIONS else None
 
     async def async_select_option(self, option: str) -> None:
+        ensure_write_allowed(self.coordinator)
         try:
             await self.coordinator.api.request(
                 "PUT", change_path("/api/vpn64/devices/{uid}", self._uid), json={"access": option}

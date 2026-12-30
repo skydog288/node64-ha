@@ -243,7 +243,7 @@ class Node64Wargames extends HTMLElement {
       let res;
       try { res = await this._ws(this.cfg.limit); } catch (e) {
         // ältere Nodes erlauben weniger Ereignisse je Abfrage
-        if (this.cfg.limit > 150 && e && e.code !== 'not_found' && e.code !== 'node_not_found') res = await this._ws(150); else throw e;
+        if (this.cfg.limit > 150 && e && e.code !== 'not_found' && e.code !== 'node_not_found' && e.code !== 'unauthorized') res = await this._ws(150); else throw e;
       }
       let ev = res && res.events;
       if (!Array.isArray(ev)) throw new Error('keine Daten');
@@ -264,6 +264,12 @@ class Node64Wargames extends HTMLElement {
       this._panels(fresh.length);
     } catch (e) {
       const code = e && e.code;
+      if (code === 'unauthorized') {
+        this.ev = []; this.st = null; this.seen.clear(); this.missiles = [];
+        this._agg(); this._plan(); this._panels(0);
+        const detail = this.$('.det');
+        if (detail) detail.hidden = true;
+      }
       this.err = code === 'not_found' ? 'HONEYPOT-MODUL AUS ODER NODE ZU ALT' : code === 'node_not_found' ? 'NODE NICHT GEFUNDEN (config_entry_id?)' : String(e && e.message || e);
       const COL = this.T.col;
       this.$('.lines').innerHTML = `<div class="ln" style="color:${COL.exploit}">!! KEINE VERBINDUNG ZU NODE64: ${esc(this.err)}</div>`;

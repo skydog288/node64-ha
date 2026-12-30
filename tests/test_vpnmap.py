@@ -122,3 +122,63 @@ def test_vpn_card_bundled() -> None:
     assert "api_call" not in js
     for private in ("itbutsmart", "192.168.", "bavernsee", "achternkaten", "dennis"):
         assert private not in js.lower(), private
+
+
+async def test_vpn_stale_after_partial_error_and_recovers(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry, freezer
+) -> None:
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from custom_components.node64.api import Node64ConnectionError
+    from custom_components.node64.vpnmap import topology
+
+    await _setup(hass, mock_config_entry)
+    c = mock_config_entry.runtime_data
+    before = topology(hass, c)
+    assert before["freshness"] == "fresh"
+    request = fake_api.request
+
+    async def failing(method, path, **kwargs):
+        if path == "/api/vpn64/clients":
+            raise Node64ConnectionError("offline")
+        return await request(method, path, **kwargs)
+
+    freezer.tick(timedelta(seconds=30))
+    with patch.object(fake_api, "request", side_effect=failing):
+        await c.async_refresh()
+    stale = topology(hass, c)
+    assert c.last_update_success
+    assert stale["freshness"] == "stale"
+    assert stale["updated"] == before["updated"]
+    assert stale["source_updated"]["vpn64_status"] > before["updated"]
+    assert stale["stale_sources"] == ["vpn64_clients"]
+    assert stale["clients"] == before["clients"]
+    freezer.tick(timedelta(seconds=30))
+    await c.async_refresh()
+    fresh = topology(hass, c)
+    assert fresh["freshness"] == "fresh"
+    assert fresh["updated"] > stale["updated"]
+
+
+async def test_vpn_core_failure_and_age(
+    hass: HomeAssistant, fake_api: FakeNode64Api, mock_config_entry: MockConfigEntry, freezer
+) -> None:
+    from datetime import timedelta
+
+    from custom_components.node64.api import Node64ConnectionError
+    from custom_components.node64.vpnmap import topology
+
+    await _setup(hass, mock_config_entry)
+    c = mock_config_entry.runtime_data
+    initial = topology(hass, c)
+    freezer.tick(timedelta(seconds=initial["max_age_seconds"] + 1))
+    assert topology(hass, c)["freshness"] == "stale"
+    fake_api.error = Node64ConnectionError("offline")
+    await c.async_refresh()
+    current = topology(hass, c)
+    assert current["freshness"] == "stale" and current["updated"] == initial["updated"]
+    assert current["servers"] == initial["servers"]
+    fake_api.error = None
+    await c.async_refresh()
+    assert topology(hass, c)["freshness"] == "fresh"

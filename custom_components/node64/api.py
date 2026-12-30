@@ -5,8 +5,10 @@ import asyncio
 from typing import Any
 
 import aiohttp
+from yarl import URL
 
 from .rate_limit import RequestLimiter, retry_after_seconds
+from .security import known_read_path, safe_api_path, valid_host
 
 
 class Node64Error(Exception):
@@ -19,6 +21,14 @@ class Node64AuthError(Node64Error):
 
 class Node64ConnectionError(Node64Error):
     """Node nicht erreichbar."""
+
+
+class Node64TLSError(Node64ConnectionError):
+    """TLS certificate or handshake failed; no insecure retry."""
+
+
+class Node64ReadOnlyError(Node64Error):
+    """This connection is configured as read-only."""
 
 
 class Node64ResponseError(Node64Error):
@@ -55,10 +65,14 @@ class Node64Api:
         port: int,
         api_key: str,
         ssl: bool = False,
+        read_only: bool = False,
     ) -> None:
+        if not valid_host(host) or not 1 <= port <= 65535:
+            raise Node64ConnectionError("Ungültiger Host oder Port")
         self._session = session
+        self.read_only = read_only
         self.limiter = RequestLimiter()
-        self._base = f"{'https' if ssl else 'http'}://{host}:{port}"
+        self._base = str(URL.build(scheme="https" if ssl else "http", host=host, port=port))
         self._headers = {
             "Authorization": f"Bearer {api_key}",
             "X-Agent-Actor": "homeassistant",
@@ -76,6 +90,10 @@ class Node64Api:
         text: bool = False,
     ) -> Any:
         """Eine Anfrage senden. Gibt JSON (oder Text) zurück."""
+        if self.read_only and (method.upper() != "GET" or not known_read_path(path)):
+            raise Node64ReadOnlyError("Nur-Lesen-Modus aktiv")
+        if not safe_api_path(path):
+            raise Node64ResponseError("Ungültiger API-Pfad")
         async with self.limiter.slots:
             if remaining := await self.limiter.acquire_start():
                 raise Node64RateLimitError(remaining)
@@ -115,6 +133,8 @@ class Node64Api:
                         raise Node64ResponseError("Ungültiges JSON") from err
         except Node64Error:
             raise
+        except aiohttp.ClientSSLError as err:
+            raise Node64TLSError(type(err).__name__) from None
         except (aiohttp.ClientError, TimeoutError) as err:
             raise Node64ConnectionError(type(err).__name__) from None
 

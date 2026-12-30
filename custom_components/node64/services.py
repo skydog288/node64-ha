@@ -2,7 +2,8 @@
 
 Werden einmal beim Start von Home Assistant registriert (nicht je Config-Entry).
 ``api_call`` ist nur für Admins und Automationen nutzbar; schreibende Methoden
-müssen in den Optionen der jeweiligen Node freigeschaltet sein.
+müssen in den Optionen der jeweiligen Node freigeschaltet sein. Der Nur-Lesen-Modus
+hat Vorrang und sperrt auch die übrigen schreibenden Aktionen.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from .const import (
 )
 from .coordinator import Node64Coordinator
 from .helpers import api_error
+from .security import ensure_write_allowed, known_read_path
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 READ_METHODS = {"GET"}
@@ -64,10 +66,16 @@ def pick_coordinator(hass: HomeAssistant, entry_id: str | None) -> Node64Coordin
 
 def clean_path(path: str) -> str:
     """Pfad prüfen und normalisieren: nur /api/…, keine Umwege über ../ oder andere Hosts."""
-    parts = urlsplit(path)
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_not_relative")
+    try:
+        parts = urlsplit(path)
+    except ValueError as err:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_not_relative") from err
     # Kodierte Zeichen (%2e%2e = "..") auflösen: aiohttp/yarl tut es beim Senden auch
     decoded = unquote(parts.path)
-    if parts.scheme or parts.netloc or "\\" in decoded:
+    if (parts.scheme or parts.netloc or parts.fragment or "\\" in decoded
+            or "%" in decoded or any(ord(c) < 32 or ord(c) == 127 for c in decoded)):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_not_relative")
     if ".." in decoded.split("/"):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="path_dotdot")
@@ -81,6 +89,8 @@ async def _api_call(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
     coord = get_coordinator(hass, call)
     method: str = call.data["method"]
     path = clean_path(call.data["path"])
+    if method in WRITE_METHODS or not known_read_path(path):
+        ensure_write_allowed(coord)
     if method in WRITE_METHODS and not coord.entry.options.get(CONF_ALLOW_WRITE, False):
         raise ServiceValidationError(
             translation_domain=DOMAIN,
@@ -98,6 +108,7 @@ async def _api_call(hass: HomeAssistant, call: ServiceCall) -> dict[str, Any]:
 
 async def _dns64_pause(hass: HomeAssistant, call: ServiceCall) -> None:
     coord = get_coordinator(hass, call)
+    ensure_write_allowed(coord)
     minutes = call.data["minutes"]
     try:
         await coord.api.post("/api/dns64/pause", {"minutes": minutes, "seconds": minutes * 60})
@@ -108,6 +119,7 @@ async def _dns64_pause(hass: HomeAssistant, call: ServiceCall) -> None:
 
 async def _dns64_resume(hass: HomeAssistant, call: ServiceCall) -> None:
     coord = get_coordinator(hass, call)
+    ensure_write_allowed(coord)
     try:
         await coord.api.request("DELETE", "/api/dns64/pause")
     except Node64Error as err:

@@ -90,7 +90,7 @@ async def test_reconfigure_without_listener_warning(
     assert LISTENER_WARNING not in caplog.text
 
 
-async def test_zeroconf_update_without_listener_warning(
+async def test_zeroconf_ignores_address_change_without_listener_warning(
     hass: HomeAssistant, fake_api: FakeNode64Api, caplog: pytest.LogCaptureFixture
 ) -> None:
     entry = _node_entry()
@@ -112,7 +112,7 @@ async def test_zeroconf_update_without_listener_warning(
         )
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
-    assert entry.data["host"] == "192.0.2.77"
+    assert entry.data["host"] == "192.0.2.15"
     assert LISTENER_WARNING not in caplog.text
 
 

@@ -350,6 +350,7 @@ async def test_diagnostics_redacts_secrets(
     from custom_components.node64.diagnostics import async_get_config_entry_diagnostics
 
     await _setup(hass, mock_config_entry)
+    hass.config_entries.async_update_entry(mock_config_entry, options={"diagnostic_details": True})
     diag = await async_get_config_entry_diagnostics(hass, mock_config_entry)
     assert diag["entry"]["api_key"] == "**REDACTED**"
     assert all(c["token"] == "**REDACTED**" for c in diag["rohdaten"]["checks"])
@@ -371,6 +372,7 @@ async def test_diagnostics_hides_domains_and_hosts(
     from custom_components.node64.diagnostics import async_get_config_entry_diagnostics
 
     await _setup(hass, mock_config_entry)
+    hass.config_entries.async_update_entry(mock_config_entry, options={"diagnostic_details": True})
     coord = mock_config_entry.runtime_data
     coord.errors = {
         "dyndns_status": "Node64ConnectionError: Cannot connect to host node.example.org:8080 ssl:False",

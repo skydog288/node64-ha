@@ -256,6 +256,7 @@ async def test_diagnostics_hide_keys_and_addresses(
     from custom_components.node64.diagnostics import async_get_config_entry_diagnostics
 
     await _setup(hass, mock_config_entry)
+    hass.config_entries.async_update_entry(mock_config_entry, options={"diagnostic_details": True})
     text = json.dumps(await async_get_config_entry_diagnostics(hass, mock_config_entry), default=str)
     secrets = ("PUBKEY", "PEERKEY", "OWNKEY", "203.0.113.7", "198.51.100.2", "office.example.org", "vpn.example.org")
     for secret in secrets:

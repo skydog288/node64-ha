@@ -15,6 +15,7 @@ from .api import Node64Error
 from .coordinator import Node64ConfigEntry, Node64Coordinator
 from .entity import Node64Entity, setup_discovery
 from .helpers import api_error, as_list, find_module, module_name
+from .security import ensure_write_allowed
 from .vpn64 import GROUP as VPN64, build_vpn_switches, change_path
 
 PARALLEL_UPDATES = 1
@@ -48,6 +49,7 @@ class ModuleSwitch(Node64Entity, SwitchEntity):
         return m.get("enabled") if m else None
 
     async def _set(self, action: str) -> None:
+        ensure_write_allowed(self.coordinator)
         try:
             await self.coordinator.api.post(f"/api/modules/{quote(self._module, safe='')}/{action}")
         except Node64Error as err:
@@ -85,6 +87,7 @@ class VpnEnableSwitch(Node64Entity, SwitchEntity):
         return v if isinstance(v, bool) else None
 
     async def _set(self, on: bool) -> None:
+        ensure_write_allowed(self.coordinator)
         try:
             await self.coordinator.api.request("PUT", self._path, json={"enabled": on})
         except Node64Error as err:

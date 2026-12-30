@@ -6,7 +6,8 @@ Netze hinter Geräten und Gegenstellen, Internet) und zu jedem Teil die entity_i
 Karte die Details der Entität öffnen kann. Daten kommen aus dem letzten Abruf der
 Integration, die Node wird dafür nicht extra gefragt.
 
-Er liest nur und steht jedem angemeldeten Benutzer offen (wie ``node64/honeypot``). Schlüssel,
+Er liest nur; je nach Node-Option ist der Zugriff auf Administratoren beschränkt
+(wie ``node64/honeypot``). Schlüssel,
 Gegenstellen-Adressen (``endpoint``) und die Geräte-Konfiguration gibt er nie heraus.
 """
 
@@ -19,11 +20,13 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .const import DOMAIN
+from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
 from .helpers import as_list
-from .vpn64 import CLI, DEV, SRV, STATUS, UPLINK, clients, servers
+from .security import card_allowed
+from .vpn64 import CLI, CLIENTS, DEV, SRV, STATUS, UPLINK, clients, servers
 
 if TYPE_CHECKING:
     from .coordinator import Node64Coordinator
@@ -90,9 +93,26 @@ def topology(hass: HomeAssistant, coord: Node64Coordinator) -> dict[str, Any]:
     reg = er.async_get(hass)
     eid = coord.entry.entry_id
     node = (data.get("status") or {}).get("node") if isinstance(data.get("status"), dict) else None
+    supported = isinstance(status, dict) and status.get("supported") is not False
+    timestamps = data.get("_vpn_updated") or {}
+    updated = min(timestamps.values()) if STATUS in timestamps else None
+    max_age = max(90, 2 * coord.entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL) + 30)
+    age = max(0, dt_util.utcnow().timestamp() - updated) if updated is not None else None
+    failed = sorted(name for name in (STATUS, CLIENTS, UPLINK, ROUTING) if name in coord.errors)
+    if not supported:
+        freshness = "unavailable" if not coord.last_update_success or STATUS in failed else "unsupported"
+    elif not coord.last_update_success or failed or age is None or age > max_age:
+        freshness = "stale"
+    else:
+        freshness = "fresh"
     out: dict[str, Any] = {
-        "supported": isinstance(status, dict) and status.get("supported") is not False,
-        "updated": data.get("_fetched"),
+        "supported": supported,
+        "freshness": freshness,
+        "updated": updated,
+        "source_updated": timestamps,
+        "age_seconds": age,
+        "max_age_seconds": max_age,
+        "stale_sources": failed,
         "node": {
             "name": (node or {}).get("name") if isinstance(node, dict) else None,
             "host": urlparse(coord.api.base_url).hostname,
@@ -186,4 +206,5 @@ async def ws_vpn(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "node_not_found", err.translation_key or str(err))
         return
-    connection.send_result(msg["id"], topology(hass, coord))
+    if card_allowed(coord, connection, msg["id"]):
+        connection.send_result(msg["id"], topology(hass, coord))

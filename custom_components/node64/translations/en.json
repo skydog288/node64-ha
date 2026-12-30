@@ -30,9 +30,10 @@
       },
       "credentials": {
         "title": "API key",
-        "description": "Node64 at {host}. Create the API key in Node64 under 'API'.",
+        "description": "Node64 at {host}. Create the API key in Node64 under 'API'. HTTPS certificates are verified by default.",
         "data": {
-          "api_key": "API key (node64_…)"
+          "api_key": "API key (node64_…)",
+          "verify_ssl": "Verify certificate (HTTPS)"
         }
       },
       "reconfigure": {
@@ -57,7 +58,9 @@
       "cannot_connect": "Node not reachable.",
       "invalid_auth": "API key rejected.",
       "unknown": "Unknown error.",
-      "no_nodes_found": "No Node64 found in the local network. Please enter the address."
+      "no_nodes_found": "No Node64 found in the local network. Please enter the address.",
+      "invalid_host": "Invalid hostname or port.",
+      "tls_error": "TLS/certificate verification failed. Check certificate, hostname and trust chain."
     },
     "abort": {
       "already_configured": "This node is already configured.",
@@ -78,15 +81,21 @@
           "monitor_containers": "Monitor64: Docker containers as devices",
           "monitor_storage": "Monitor64: storage, drives, backup jobs and system values per host",
           "inherit_area": "New devices inherit area and labels",
-          "capability_mode": "OpenAPI capability manager"
+          "capability_mode": "OpenAPI capability manager",
+          "read_only": "Read-only mode (block all write actions)",
+          "admin_only_cards": "VPN and WARgames cards for admins only",
+          "diagnostic_details": "Extended diagnostics with redacted raw data"
         },
         "data_description": {
-          "allow_write": "Allows POST, PUT and DELETE via the node64.api_call action. Switches, buttons and DNS64 pause work without it.",
+          "allow_write": "Allows POST, PUT and DELETE via node64.api_call. Read-only mode takes precedence.",
           "monitor_guests": "Each VM and LXC container of a Proxmox host monitored by Monitor64 becomes its own device below the host.",
           "monitor_containers": "Each Docker container of a Docker host monitored by Monitor64 becomes its own device. Can mean many devices.",
           "monitor_storage": "Datastores, Proxmox storages, ZFS pools, volumes and file systems (used, free, total), drives (temperature, wear), Proxmox Backup Server jobs, total RAM, system temperatures and available updates of each host monitored by Monitor64, each with a problem sensor (except RAM).",
           "inherit_area": "New Monitor64 hosts, VMs, LXC and Docker containers get the area and labels of the device above them (guest from its host, host from the node), as far as they have none yet. Only when they are created; later changes are never overwritten.",
-          "capability_mode": "Automatic: use OpenAPI, fall back to legacy if unavailable. Strict: only documented polling routes (status always). Disabled: never request OpenAPI."
+          "capability_mode": "Automatic: use OpenAPI, fall back to legacy if unavailable. Strict: only documented polling routes (status always). Disabled: never request OpenAPI.",
+          "read_only": "Blocks switches, action buttons, DNS64 actions and arbitrary API calls except known read endpoints. Refresh remains available.",
+          "admin_only_cards": "Restricts both Node64 WebSocket commands to administrators. On for new installs; disable if needed for wall tablets.",
+          "diagnostic_details": "Technical metadata only by default. Extended raw data may contain internal details despite redaction: review before sharing."
         }
       }
     }
@@ -763,6 +772,12 @@
     },
     "http_error": {
       "message": "Node64 rejected the request (HTTP {status})."
+    },
+    "read_only": {
+      "message": "Read-only mode is active: this action is blocked."
+    },
+    "tls_error": {
+      "message": "TLS/certificate verification failed."
     }
   },
   "services": {

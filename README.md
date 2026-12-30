@@ -84,7 +84,10 @@ In Node64: Menü **API** (`/api/docs`) → *API-Keys* → Namen `homeassistant` 
 > verwenden (ab Node64 1.7.0). Dann funktionieren Schalter/Buttons allerdings nicht.
 
 Im Dialog: Host/IP, Port (8080), Key. „HTTPS“ nur anhaken, wenn du die Node über https
-ansprichst; „Zertifikat prüfen“ aus lassen bei selbstsigniertem Zertifikat.
+ansprichst. Bei neuen Installationen ist „Zertifikat prüfen“ standardmäßig aktiv (auch nach
+Netzsuche und Zeroconf). Nutze einen zum Zertifikat passenden Hostnamen und eine vertrauenswürdige
+CA. Nur wenn du das Risiko kennst, deaktiviere die Prüfung für selbstsignierte Zertifikate ausdrücklich.
+Bestehende TLS-Einstellungen bleiben unverändert; die Integration fällt bei einem TLS-Fehler nicht auf HTTP zurück.
 
 Die Integration ist an die **Kennung der Node** gebunden, nicht an ihre Adresse. Neue IP, anderer
 Port oder neuer API-Key: *Einstellungen → Geräte & Dienste → Node64 → ⋮ → Neu konfigurieren*.
@@ -96,6 +99,16 @@ Unter *Konfigurieren*:
 - **OpenAPI Capability Manager** (siehe unten). Bestandsinstallationen bleiben standardmäßig
   deaktiviert, neue Installationen starten im automatischen Modus.
 - **Schreibende API-Aufrufe erlauben** (Standard aus) – siehe `node64.api_call`.
+- **Nur-Lesen-Modus** (Standard aus): sperrt alle schreibenden Aktionen dieser Node, auch Schalter,
+  VPN-Zugriffsoptionen, Check-/Zertifikatsbuttons und DNS64-Pause. Der Modus hat Vorrang vor
+  „Schreibende API-Aufrufe erlauben“. Sensoren und der Aktualisierungsbutton bleiben nutzbar.
+  Auch generische GET-Aufrufe sind hier auf bekannte Leseendpunkte beschränkt, da z. B. Push-GETs
+  einen Zustand verändern können. Für echte Least-Privilege-Sicherheit zusätzlich einen Nur-Lesen-Key der Node verwenden.
+- **VPN- und WARgames-Karten nur für Admins** (bei neuen Installationen an, bei bestehenden aus):
+  schützt die beiden WebSocket-Befehle vor nicht administrativen HA-Benutzern. Für Wandtablets
+  bei Bedarf bewusst deaktivieren; dann sind die Kartendaten für angemeldete Benutzer sichtbar.
+- **Erweiterte Diagnose mit geschwärzten Rohdaten** (Standard aus): nur für gezielte Fehlersuche
+  einschalten und vor Veröffentlichung prüfen.
 - **Monitor64: VMs und LXC-Container als Geräte** (Standard an) – siehe unten.
 - **Monitor64: Docker-Container als Geräte** (Standard aus) – ein Docker-Host kann viele Geräte ergeben.
 - **Monitor64: Speicher, Laufwerke, Backup-Jobs und Systemwerte je Host** (Standard an) – siehe unten.
@@ -140,7 +153,7 @@ Extreme Header-Werte werden auf sieben Tage begrenzt. Bei 429, Verbindungsfehler
 HTTP 5xx verlängert der Coordinator das Polling-Intervall bis 900 Sekunden (ein längerer
 Retry-After kann darüber liegen). Nach erfolgreichen Polls sinkt es schrittweise bis zum
 eingestellten Intervall. HTTP 404 und nicht dokumentierte Endpunkte lösen keinen Backoff aus.
-Der Diagnose-Download zeigt Capability-Modus, Cache-Zustand, nicht unterstützte Quellen
+Der datensparsame Diagnose-Download zeigt Capability-Modus, Cache-Zustand, nicht unterstützte Quellen
 und das effektive Polling-Intervall; keine vollständige Spezifikation und keine API-Keys.
 
 ## Was du bekommst
@@ -254,7 +267,7 @@ wie die Node aus dem vollsten Datenträger.
 
 | Aktion | Zweck |
 |---|---|
-| `node64.api_call` | Beliebigen Endpunkt der Node aufrufen und die Antwort zurückgeben (`response_variable`). **Nur für Admins und Automationen.** Pfad muss mit `/api/` beginnen, `..` und vollständige URLs werden abgelehnt. `GET` geht immer; `POST`, `PUT`, `DELETE` erst nach Freischaltung in den Optionen. |
+| `node64.api_call` | Beliebigen Endpunkt der Node aufrufen und die Antwort zurückgeben (`response_variable`). **Nur für Admins und Automationen.** Pfad muss mit `/api/` beginnen, `..` und vollständige URLs werden abgelehnt. `GET` geht im normalen Modus; `POST`, `PUT`, `DELETE` erst nach Freischaltung. Der Nur-Lesen-Modus beschränkt den Dienst auf bekannte Leseendpunkte. |
 | `node64.dns64_pause` | DNS-Filter für 1–1440 Minuten pausieren |
 | `node64.dns64_resume` | Pause aufheben |
 
@@ -291,8 +304,9 @@ Am besten in einer Ansicht vom Typ *Panel* (eine Karte, volle Breite). Optionen:
 | `start_view` | zuletzt gewählt | `welt`, `europa` oder `hq` |
 | `config_entry_id` | – | Nur bei mehreren Nodes: welche Node |
 
-Die Daten kommen über den WebSocket-Befehl `node64/honeypot`. Er liest nur und funktioniert auch für
-Benutzer ohne Admin-Rechte, etwa auf einem Wandtablet. Das Honeypot64-Modul muss auf der Node
+Die Daten kommen über den WebSocket-Befehl `node64/honeypot`. Er liefert nur die von der Karte
+benötigten Felder, ohne Query-Parameter in Ereignispfaden. Bei deaktivierter Admin-Beschränkung
+funktioniert er auch für Benutzer ohne Admin-Rechte, etwa auf einem Wandtablet. Das Honeypot64-Modul muss auf der Node
 eingeschaltet sein.
 
 ## Host-Karte
@@ -348,9 +362,9 @@ sie **Node64 VPN**. Optionen (auch im visuellen Editor):
 * **Antippen** öffnet die Details – dort liegen auch „Zugang erlaubt“ und „Zugriff“.
 * **Rate:** kommt aus der Differenz zweier Abrufe der Integration (Abrufintervall, Standard 60 s), ist also
   ein Durchschnitt der letzten Minute. Wer „Bewegung reduzieren“ im Betriebssystem eingestellt hat, sieht keine Punkte.
-* Die Daten kommen über den WebSocket-Befehl `node64/vpn` aus dem letzten Abruf der Integration. Er liest nur,
-  funktioniert auch für Benutzer ohne Admin-Rechte (Wandtablet) und gibt keine Schlüssel und keine
-  Gegenstellen-Adressen heraus. Netze hinter Geräten liefert die Node ab der Version mit `/api/vpn64/routing`.
+* Die Daten kommen über den WebSocket-Befehl `node64/vpn` aus dem letzten Abruf der Integration.
+  Bei aktivierter Admin-Beschränkung sind sie nur für Admins verfügbar, sonst auch für Benutzer ohne
+  Admin-Rechte (Wandtablet). Der Befehl gibt keine Schlüssel oder Gegenstellen-Adressen heraus. Netze hinter Geräten liefert die Node ab der Version mit `/api/vpn64/routing`.
 
 ## Honeypot-Zusammenfassung
 
@@ -404,13 +418,31 @@ Ein Modulfehler löst außerdem keine automatische Löschung seiner Entitäten a
 **Fehlersuche:** Erreichbarkeit, Port, HTTPS-Einstellung, Zertifikat und API-Key prüfen. Hinter einem
 Reverse Proxy muss die Node64-API ohne Weiterleitung auf eine HTML-Anmeldeseite erreichbar sein.
 Diagnosen können in Home Assistant unter *Einstellungen → Geräte & Dienste → Node64* heruntergeladen werden.
-Bekannte Healthcheck-Tokens und andere sensible Felder werden für den Diagnose-Download geschwärzt.
+Standardmäßig enthält die Diagnose nur technische Metadaten, keine Rohantworten oder Metrik-Auszüge.
+Bei Bedarf die erweiterte Diagnose in den Optionen einschalten: sensible Feldnamen und bekannte
+Tokens werden auch dort geschwärzt. Interne Namen und fachliche Daten können dennoch enthalten sein –
+vor dem Anhängen an öffentliche Issues ausdrücklich prüfen.
+
+## Datenaktualität der VPN-Karte
+
+Bei Verbindungsfehlern, einem fehlgeschlagenen VPN-Teilabruf oder einem zu alten Datenstand
+zeigt die Karte den letzten bekannten Stand mit einer deutlichen Warnung und Zeitstempel.
+Verbindungen werden dann grau dargestellt, Live-Pulse und Verkehrsanimationen stoppen.
+Der Backend-Zeitstempel basiert auf dem ältesten noch verwendeten erfolgreichen VPN-Teilabruf,
+nicht einfach dem letzten allgemeinen Node-Abruf. Die Altersgrenze ist mindestens 90 Sekunden,
+ansonsten das doppelte konfigurierte Abfrageintervall plus 30 Sekunden. Auch bei gestopptem
+Polling oder fehlerhaftem WebSocket bleibt alter Stand nicht als Live-Anzeige stehen.
+Nach Wiederherstellung beginnt die Datenratenberechnung neu, ohne Sprung aus alten Zählerständen.
+Wenn noch kein verlässlicher Stand existiert, erscheint ein entsprechender Hinweis statt einer
+scheinbar leeren VPN-Topologie.
 
 ## Automatische Erkennung (Zeroconf)
 
 Die Integration lauscht auf den mDNS-Dienst **`_node64._tcp.local.`**. Kündigt eine Node sich so an,
-erscheint sie in HA unter *Entdeckt*, ganz ohne Suche; ändert sich ihre IP, übernimmt HA die neue
-Adresse selbst. Node64 1.7.16 kündigt sich noch nicht an – bis dahin hilft die Netzsuche.
+erscheint sie in HA unter *Entdeckt*, ganz ohne Suche. Für bestehende Einträge werden Host, Port
+und HTTPS-Einstellungen nicht mehr automatisch aus unbeglaubigten mDNS-Meldungen geändert.
+Bei IP- oder Portwechsel die Integration über **Neu konfigurieren** aktualisieren (bevorzugt einen
+stabilen DNS-Namen verwenden); vorhandene API-Keys werden nicht an eine neu angekündigte IP gesendet.
 
 Erwartet wird (Vorschlag an die Node64-Entwickler):
 
