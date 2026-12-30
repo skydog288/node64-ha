@@ -14,6 +14,7 @@ from custom_components.node64.api import (
     Node64AuthError,
     Node64ConnectionError,
     Node64NotFound,
+    Node64ResponseError,
 )
 
 BASE = "http://192.0.2.15:8080"
@@ -44,13 +45,15 @@ async def test_text_empty_and_non_json(hass: HomeAssistant, aioclient_mock: Aioh
     api = _api(hass)
     assert await api.get_text("/api/metrics") == "node64_up 1\n"
     assert await api.get("/api/empty") is None
-    assert await api.get("/api/plain") == "kein json"
+    with pytest.raises(Node64ResponseError):
+        await api.get("/api/plain")
     assert await api.post("/api/nocontent", {"a": 1}) is None
 
 
 @pytest.mark.parametrize(
     ("status", "error"),
-    [(401, Node64AuthError), (404, Node64NotFound), (500, Node64ApiError), (429, Node64ApiError)],
+    [(302, Node64ApiError), (401, Node64AuthError), (404, Node64NotFound),
+     (500, Node64ApiError), (429, Node64ApiError)],
 )
 async def test_http_errors(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, status: int, error: type[Exception]
@@ -65,3 +68,15 @@ async def test_connection_errors(hass: HomeAssistant, aioclient_mock: AiohttpCli
     aioclient_mock.get(f"{BASE}/api/x", exc=exc)
     with pytest.raises(Node64ConnectionError):
         await _api(hass).get("/api/x")
+
+
+async def test_html_not_returned_as_json(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{BASE}/api/status", text="<html>Login</html>")
+    with pytest.raises(Node64ResponseError):
+        await _api(hass).get("/api/status")
+
+
+async def test_html_not_returned_as_metrics(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{BASE}/api/metrics", text="<html>Login</html>")
+    with pytest.raises(Node64ResponseError):
+        await _api(hass).get_text("/api/metrics")

@@ -27,7 +27,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from .const import DETAIL_ERROR, DOMAIN
 from .descriptions import BINARY_SENSORS, HOST_VALUES, SENSORS
 from .guests import DATASET as GUESTS, GUEST_SUFFIXES, current_guest_ids, guest_id, is_guest_ident
-from .helpers import as_list, ident, module_name
+from .helpers import as_list, can_run_check, check_ident, ident, module_name
 from .interfaces import DATASET as IFACES, IFACE_SUFFIXES, current_iface_ids
 from .storage import DATASET as STORAGE, SVC_SUFFIXES, current_svc_ids
 from .tiles import DATASET as TILES, current_tile_ids
@@ -88,7 +88,7 @@ class Family:
 
 
 FAMILIES = (
-    Family("check_", "checks", "checks", ("", "_latency", "_run")),
+    Family("check_", "checks", "checks", ("", "_latency", "_run"), ident_fn=check_ident),
     Family("host_", "monitor_hosts", "hosts", tuple(f"_{s}" for s in ("state", "problem", "disk", *HOST_VALUES))),
     # uid: guest_<host-uid>/<Dienst-Schlüssel>_<Messwert>, z. B. guest_abc/vm:101_cpu
     Family("guest_", GUESTS, "", GUEST_SUFFIXES, current=current_guest_ids),
@@ -165,6 +165,21 @@ def remove_legacy_entries(hass: HomeAssistant, entry: ConfigEntry) -> tuple[int,
     return removed, devices
 
 
+@callback
+def remove_push_buttons(hass: HomeAssistant, entry: ConfigEntry, coordinator: Node64Coordinator) -> None:
+    """Alte Run-Buttons für sicher erkannte Push-Checks entfernen."""
+    if not coordinator.last_update_success or "checks" in coordinator.errors:
+        return
+    reg = er.async_get(hass)
+    for check in as_list((coordinator.data or {}).get("checks"), "checks"):
+        if can_run_check(check) or not (cid := check_ident(check)):
+            continue
+        uid = f"{entry.entry_id}_check_{cid}_run"
+        if entity_id := reg.async_get_entity_id("button", DOMAIN, uid):
+            reg.async_remove(entity_id)
+            coordinator.known_uids.discard(uid)
+
+
 class StaleEntryCleaner:
     """Entfernt Entitäten von Objekten, die die Node nicht mehr liefert."""
 
@@ -189,6 +204,7 @@ class StaleEntryCleaner:
     def async_check(self) -> None:
         if not self.coordinator.last_update_success:
             return
+        remove_push_buttons(self.hass, self.entry, self.coordinator)
         current = {fam.prefix: self._current_ids(fam) for fam in FAMILIES}
         ent_reg = er.async_get(self.hass)
         prefix = f"{self.entry.entry_id}_"

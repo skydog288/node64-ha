@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import CONF_API_KEY
 from .coordinator import Node64ConfigEntry
+from .helpers import as_list, check_secrets, redact_check_secrets
 
 # Nutzer hängen die Diagnose öffentlich an Issues: Geheimnisse, Adressen und eigene Domains schwärzen
 REDACT = {
@@ -87,11 +88,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Node64C
     coord = entry.runtime_data
     raw = dict(coord.raw)
     metrics = raw.pop("metrics", "")
-    return {
+    secrets = set().union(*(check_secrets(item) for item in as_list(raw.get("checks"), "checks")))
+    return redact_check_secrets({
         "entry": async_redact_data(dict(entry.data), REDACT),
         "options": dict(entry.options),
         "module_ohne_antwort_404": coord.missing,
         "fehler": redact_errors(coord.errors),
         "rohdaten": async_redact_data(raw, REDACT),
         "metriken_auszug": redact_metrics(metrics) if isinstance(metrics, str) else None,
-    }
+    }, secrets)

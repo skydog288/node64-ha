@@ -14,8 +14,12 @@ from .entity import N64Binary, Node64Entity, setup_discovery
 from .guests import build_guest_binary_sensors
 from .helpers import (
     as_list,
+    check_ident,
+    check_label,
+    check_secrets,
     days_left,
     find,
+    find_check,
     find_module,
     first,
     get_path,
@@ -23,6 +27,7 @@ from .helpers import (
     ident,
     label,
     module_name,
+    redact_check_secrets,
     state_ok,
     state_text,
 )
@@ -51,7 +56,7 @@ def _check_attrs(item: dict | None) -> dict | None:
                 out[k] = nested[k]
     else:
         out.update({k: item[k] for k in ("status", "state", "last_error", "message") if item.get(k) not in (None, "")})
-    return out or None
+    return redact_check_secrets(out, check_secrets(item)) or None
 
 
 def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
@@ -95,13 +100,13 @@ def _build(c: Node64Coordinator) -> Iterable[Node64Entity]:
         )
 
     for item in as_list(d.get("checks"), "checks"):
-        cid = ident(item)
+        cid = check_ident(item)
         if not cid or state_text(item) is None:
             continue
         yield N64Binary(
-            c, f"check_{cid}", ("check", label(item)), "healthchecks",
-            lambda data, cid=cid: state_ok(find(data, "checks", cid, "checks") or {}),
-            attrs_fn=lambda data, cid=cid: _check_attrs(find(data, "checks", cid, "checks")),
+            c, f"check_{cid}", ("check", check_label(item)), "healthchecks",
+            lambda data, cid=cid: state_ok(find_check(data, cid) or {}),
+            attrs_fn=lambda data, cid=cid: _check_attrs(find_check(data, cid)),
             device_class=BinarySensorDeviceClass.CONNECTIVITY,
         )
     if d.get("checks") is not None:

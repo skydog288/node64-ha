@@ -19,6 +19,10 @@ class Node64ConnectionError(Node64Error):
     """Node nicht erreichbar."""
 
 
+class Node64ResponseError(Node64Error):
+    """Unerwartetes oder ungültiges Antwortformat der Node."""
+
+
 class Node64NotFound(Node64Error):
     """404: Endpunkt unbekannt oder Modul ausgeschaltet."""
 
@@ -65,17 +69,20 @@ class Node64Api:
         try:
             async with asyncio.timeout(20):
                 async with self._session.request(
-                    method, url, headers=self._headers, json=json
+                    method, url, headers=self._headers, json=json, allow_redirects=False
                 ) as resp:
                     if resp.status == 401:
                         raise Node64AuthError("API-Key ungültig")
                     if resp.status == 404:
-                        raise Node64NotFound(path)
-                    if resp.status >= 400:
-                        body = (await resp.text())[:300]
-                        raise Node64ApiError(resp.status, body)
+                        raise Node64NotFound("Endpunkt nicht gefunden")
+                    if resp.status >= 300:
+                        # Keine Antworttexte oder URLs mit möglichen Geheimnissen weitergeben.
+                        raise Node64ApiError(resp.status, "Unerwarteter HTTP-Status")
                     if text:
-                        return await resp.text()
+                        raw = await resp.text()
+                        if raw.lstrip().startswith("<"):
+                            raise Node64ResponseError("HTML statt Text")
+                        return raw
                     if resp.status == 204:
                         return None
                     raw = await resp.text()
@@ -83,12 +90,12 @@ class Node64Api:
                         return None
                     try:
                         return await resp.json(content_type=None)
-                    except (ValueError, aiohttp.ContentTypeError):
-                        return raw
+                    except (ValueError, aiohttp.ContentTypeError) as err:
+                        raise Node64ResponseError("Ungültiges JSON") from err
         except Node64Error:
             raise
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise Node64ConnectionError(str(err) or type(err).__name__) from err
+            raise Node64ConnectionError(type(err).__name__) from None
 
     async def get(self, path: str) -> Any:
         return await self.request("GET", path)

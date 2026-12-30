@@ -14,6 +14,7 @@ from custom_components.node64 import async_remove_config_entry_device
 from custom_components.node64.api import Node64ApiError
 from custom_components.node64.cleanup import MISSES_BEFORE_REMOVAL, is_current_uid, parse_dynamic
 from custom_components.node64.const import DOMAIN
+from custom_components.node64.helpers import hash_check_id
 
 from .conftest import ENTRY_DATA, FakeNode64Api
 
@@ -96,7 +97,7 @@ async def test_legacy_entries_removed_on_upgrade(hass: HomeAssistant, fake_api: 
     assert await hass.config_entries.async_setup(eid)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 3
+    assert entry.minor_version == 4
     assert all(ent_reg.async_get(e) is None for e in legacy)
     assert all(ent_reg.async_get(e) is not None for e in keep)
     assert ent_reg.async_get(foreign) is not None
@@ -128,17 +129,17 @@ async def test_deleted_check_removed_after_grace_period(
 ) -> None:
     await _setup(hass, mock_config_entry)
     e = mock_config_entry
-    assert _eid(hass, e, "binary_sensor", "check_tok-nas")
+    assert _eid(hass, e, "binary_sensor", f"check_{hash_check_id('tok-nas')}")
 
     fake_api.responses["/api/checks"] = [c for c in fake_api.responses["/api/checks"] if c["token"] != "tok-nas"]
     await _tick(hass, freezer, MISSES_BEFORE_REMOVAL - 1)
-    assert _eid(hass, e, "binary_sensor", "check_tok-nas")  # noch Schonfrist
+    assert _eid(hass, e, "binary_sensor", f"check_{hash_check_id('tok-nas')}")  # noch Schonfrist
 
     await _tick(hass, freezer)
-    assert _eid(hass, e, "binary_sensor", "check_tok-nas") is None
-    assert _eid(hass, e, "sensor", "check_tok-nas_latency") is None
-    assert _eid(hass, e, "button", "check_tok-nas_run") is None
-    assert _eid(hass, e, "binary_sensor", "check_tok-web")  # der andere bleibt
+    assert _eid(hass, e, "binary_sensor", f"check_{hash_check_id('tok-nas')}") is None
+    assert _eid(hass, e, "sensor", f"check_{hash_check_id('tok-nas')}_latency") is None
+    assert _eid(hass, e, "button", f"check_{hash_check_id('tok-nas')}_run") is None
+    assert _eid(hass, e, "binary_sensor", f"check_{hash_check_id('tok-web')}")  # der andere bleibt
 
 
 async def test_check_coming_back_is_recreated(
@@ -148,11 +149,11 @@ async def test_check_coming_back_is_recreated(
     original = fake_api.responses["/api/checks"]
     fake_api.responses["/api/checks"] = [c for c in original if c["token"] != "tok-nas"]
     await _tick(hass, freezer, MISSES_BEFORE_REMOVAL)
-    assert _eid(hass, mock_config_entry, "binary_sensor", "check_tok-nas") is None
+    assert _eid(hass, mock_config_entry, "binary_sensor", f"check_{hash_check_id('tok-nas')}") is None
 
     fake_api.responses["/api/checks"] = original
     await _tick(hass, freezer)
-    entity_id = _eid(hass, mock_config_entry, "binary_sensor", "check_tok-nas")
+    entity_id = _eid(hass, mock_config_entry, "binary_sensor", f"check_{hash_check_id('tok-nas')}")
     assert entity_id
     assert hass.states.get(entity_id) is not None
 
@@ -168,7 +169,7 @@ async def test_short_absence_resets_counter(
         await _tick(hass, freezer, MISSES_BEFORE_REMOVAL - 1)
         fake_api.responses["/api/checks"] = original
         await _tick(hass, freezer)
-    assert _eid(hass, mock_config_entry, "binary_sensor", "check_tok-nas")
+    assert _eid(hass, mock_config_entry, "binary_sensor", f"check_{hash_check_id('tok-nas')}")
 
 
 @pytest.mark.parametrize("scenario", ["empty", "error", "missing"])
@@ -194,8 +195,8 @@ async def test_nothing_removed_without_reliable_data(
 
         fake_api.request = failing
     await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 2)
-    assert _eid(hass, mock_config_entry, "binary_sensor", "check_tok-nas")
-    assert _eid(hass, mock_config_entry, "binary_sensor", "check_tok-web")
+    assert _eid(hass, mock_config_entry, "binary_sensor", f"check_{hash_check_id('tok-nas')}")
+    assert _eid(hass, mock_config_entry, "binary_sensor", f"check_{hash_check_id('tok-web')}")
 
 
 async def test_nothing_removed_while_node_unreachable(
@@ -206,7 +207,7 @@ async def test_nothing_removed_while_node_unreachable(
     await _setup(hass, mock_config_entry)
     fake_api.error = Node64ConnectionError("weg")
     await _tick(hass, freezer, MISSES_BEFORE_REMOVAL + 2)
-    assert _eid(hass, mock_config_entry, "binary_sensor", "check_tok-nas")
+    assert _eid(hass, mock_config_entry, "binary_sensor", f"check_{hash_check_id('tok-nas')}")
 
 
 async def test_deleted_monitor_host_removes_device(

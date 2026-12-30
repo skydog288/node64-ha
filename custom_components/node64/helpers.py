@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import hashlib
 import math
 import re
 from typing import Any
+from urllib.parse import quote
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -53,6 +55,50 @@ def ident(item: dict) -> str | None:
     # "uid" nach "id": Zertifikate behalten ihre id, Monitor64-Hosts (ohne id) werden über die uid erkannt
     v = first(item, "token", "id", "uid", "_key", "slug", "name", "hostname", "host", "domain")
     return None if v is None else str(v)
+
+
+def hash_check_id(value: str) -> str:
+    """Keine Ping-/Push-Tokens in der Entity Registry speichern."""
+    return "sha256_" + hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def check_ident(item: dict) -> str | None:
+    raw = ident(item)
+    return hash_check_id(raw) if raw else None
+
+
+def find_check(data: dict | None, key: str) -> dict | None:
+    return next((item for item in as_list((data or {}).get("checks"), "checks")
+                 if check_ident(item) == key), None)
+
+
+def can_run_check(item: dict) -> bool:
+    return bool(ident(item)) and str(item.get("type", "")).strip().lower() != "push"
+
+
+def check_secrets(item: dict) -> set[str]:
+    """Token kann auch der Schlüssel einer nach Token indizierten Liste sein."""
+    return {str(item[k]) for k in ("token", "_key") if item.get(k)}
+
+
+def redact_check_secrets(value: Any, secrets: set[str]) -> Any:
+    """Auch Token in URLs, Freitext, Listen und Mapping-Schlüsseln schwärzen."""
+    if isinstance(value, str):
+        for secret in sorted(secrets, key=len, reverse=True):
+            for form in {secret, quote(secret, safe="")}:
+                value = value.replace(form, "**REDACTED**")
+        return value
+    if isinstance(value, dict):
+        return {redact_check_secrets(k, secrets): redact_check_secrets(v, secrets) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_check_secrets(v, secrets) for v in value]
+    return value
+
+
+def check_label(item: dict) -> str:
+    secrets = check_secrets(item)
+    value = first(item, "name", "title", "label", "hostname", "host", "domain", "id")
+    return redact_check_secrets(str(value), secrets) if value else "Healthcheck"
 
 
 def module_name(mod: dict) -> str | None:

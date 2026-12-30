@@ -38,6 +38,7 @@ from .const import (
 )
 from .discovery import FoundNode, async_scan
 from .helpers import first
+from .validation import validate_response
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,7 +51,7 @@ async def validate_connection(hass: HomeAssistant, data: Mapping[str, Any]) -> t
     session = async_get_clientsession(hass, verify_ssl=data.get(CONF_VERIFY_SSL, False))
     api = Node64Api(session, data[CONF_HOST], data[CONF_PORT], data[CONF_API_KEY], data.get(CONF_SSL, False))
     try:
-        status = await api.get("/api/status")
+        status = validate_response("status", await api.get("/api/status"))
     except Node64AuthError:
         return "invalid_auth", None
     except Node64ConnectionError:
@@ -89,7 +90,7 @@ def _connection_schema(defaults: Mapping[str, Any], *, api_key_required: bool) -
 
 class Node64ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
-    MINOR_VERSION = 3  # siehe migration.py
+    MINOR_VERSION = 4  # siehe migration.py
 
     def __init__(self) -> None:
         self._found: list[FoundNode] = []
